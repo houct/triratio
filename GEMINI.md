@@ -4,7 +4,7 @@
 - 開始處理本專案的程式碼修改、關卡設計或問題分析前，**先讀取根目錄的 `DEV_HANDOFF.md`**，以掌握最新關卡狀態、全域規範與接續開發建議（Next Steps）。
 
 ## 2. 專案架構與開發慣例
-- **單檔架構**：核心程式位於 `index.html`（React 18 + Babel + Tailwind CSS + Three.js + Web Audio API）。
+- **混合架構** 在 `src/` 維護 React 18、Tailwind CSS、Three.js 與 Web Audio 模組。`src/game.html` 是外框，`src/App.jsx` 管理流程，`src/levels/sea1～sea3` 依玩家看到的關號分檔。初次開發執行 `npm ci`，修改後執行 `npm run build` 和 `npm test`。根目錄 `index.html` 是需同步提交的離線產物。網頁部署使用整個 `dist/web/`。
 - **版面結構**：維持 `GameHUD` → 置頂題目／線索區 → `flex-1 min-h-0` 主操作／畫板區 → 底部互動區的一貫動線。
 - **數學與防刷分規範**：
   - 分數顯示優先共用 `<FracText />`。

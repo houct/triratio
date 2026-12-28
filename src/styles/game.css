@@ -1,0 +1,456 @@
+/* 遊戲程式載入前先顯示純 CSS 星夜畫面 */
+#boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 35%, #1e1b4b 0%, #0f172a 55%, #070d1f 100%);
+  color: #f8fafc;
+  font-family: Georgia, "Noto Serif TC", "Noto Sans TC", serif;
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.55s ease;
+}
+#boot-splash.boot-hide {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.boot-ring-cw {
+  transform-origin: 60px 60px;
+  animation: bootSpinCW 16s linear infinite;
+}
+.boot-ring-ccw {
+  transform-origin: 60px 60px;
+  animation: bootSpinCCW 11s linear infinite;
+}
+.boot-core-pulse {
+  transform-origin: 60px 60px;
+  animation: bootPulse 2.2s ease-in-out infinite;
+}
+@keyframes bootSpinCW { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes bootSpinCCW { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+@keyframes bootPulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+.boot-title {
+  margin-top: 18px;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  color: #fef3c7;
+  text-shadow: 0 2px 14px rgba(251, 191, 36, 0.35);
+  text-align: center;
+}
+.boot-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 170px;
+  margin: 10px 0 12px;
+}
+.boot-divider-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(253, 224, 71, 0.75), transparent);
+}
+.boot-poem {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: rgba(226, 232, 240, 0.88);
+  text-align: center;
+  max-width: 280px;
+  line-height: 1.6;
+  min-height: 20px;
+}
+.boot-bar-wrap {
+  width: 190px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  margin-top: 22px;
+}
+.boot-bar-fill {
+  height: 100%;
+  width: 12%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34d399, #38bdf8, #fde047);
+  box-shadow: 0 0 10px rgba(253, 224, 71, 0.65);
+  transition: width 0.35s ease-out;
+}
+.boot-status {
+  margin-top: 9px;
+  font-family: "Noto Sans TC", sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: rgba(148, 163, 184, 0.85);
+}
+html, body {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 手遊立體 3D 糖果按鈕 */
+.btn-3d-yellow {
+  background: linear-gradient(to bottom, #fde047, #eab308);
+  border-bottom: 5px solid #a16207;
+  transition: all 0.08s ease-in-out;
+}
+.btn-3d-yellow:active {
+  transform: translateY(4px);
+  border-bottom-width: 1px;
+}
+
+.btn-3d-blue {
+  background: linear-gradient(to bottom, #60a5fa, #2563eb);
+  border-bottom: 5px solid #1e40af;
+  transition: all 0.08s ease-in-out;
+}
+.btn-3d-blue:active {
+  transform: translateY(4px);
+  border-bottom-width: 1px;
+}
+
+.btn-3d-green {
+  background: linear-gradient(to bottom, #4ade80, #16a34a);
+  border-bottom: 5px solid #166534;
+  transition: all 0.08s ease-in-out;
+}
+.btn-3d-green:active {
+  transform: translateY(4px);
+  border-bottom-width: 1px;
+}
+
+.btn-3d-purple {
+  background: linear-gradient(to bottom, #c084fc, #9333ea);
+  border-bottom: 5px solid #6b21a8;
+  transition: all 0.08s ease-in-out;
+}
+.btn-3d-purple:active {
+  transform: translateY(4px);
+  border-bottom-width: 1px;
+}
+
+/* 答錯按鈕閃紅特效 (0.35秒) */
+@keyframes btnFlashRed {
+  0%, 100% { filter: brightness(1); }
+  25%, 75% {
+    background: linear-gradient(to bottom, #f87171, #dc2626) !important;
+    border-color: #7f1d1d !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 18px rgba(239, 68, 68, 0.95) !important;
+    transform: scale(0.96);
+  }
+}
+.btn-wrong-flash {
+  animation: btnFlashRed 0.35s ease-in-out;
+}
+
+/* 果凍彈跳特效 */
+@keyframes jellyPop {
+  0% { transform: scale(0.85); opacity: 0; }
+  50% { transform: scale(1.06); opacity: 1; }
+  75% { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
+.animate-jelly {
+  animation: jellyPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+@keyframes arcSweep {
+  from { stroke-dashoffset: 600; }
+  to { stroke-dashoffset: 0; }
+}
+.animate-arc-sweep {
+  stroke-dasharray: 600;
+  stroke-dashoffset: 600;
+  animation: arcSweep 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 答錯晃動 */
+@keyframes shakeWrong {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+.animate-shake {
+  animation: shakeWrong 0.35s ease-in-out;
+}
+
+/* 答對向上飄浮浮光 */
+@keyframes popCorrect {
+  0% { transform: scale(0.9); }
+  50% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+.animate-correct {
+  animation: popCorrect 0.25s ease-out;
+}
+
+@keyframes floatUpFade {
+  0% { opacity: 0; transform: translateY(4px) scale(0.85); }
+  20% { opacity: 1; transform: translateY(-2px) scale(1.06); }
+  100% { opacity: 0; transform: translateY(-16px) scale(0.95); }
+}
+.animate-float-up {
+  animation: floatUpFade 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@keyframes timePenaltyFade {
+  0% { opacity: 0; transform: scale(0.75) translateY(2px); }
+  18% { opacity: 1; transform: scale(1.08) translateY(0); }
+  65% { opacity: 1; transform: scale(1) translateY(0); }
+  100% { opacity: 0; transform: scale(0.92) translateY(-5px); }
+}
+.animate-time-penalty {
+  animation: timePenaltyFade 0.85s ease-out forwards;
+}
+
+/* 卡牌進出場動畫 */
+@keyframes flyIn {
+  0% { transform: perspective(600px) translate3d(0, -40px, 100px) rotateX(25deg) scale(0.75); opacity: 0; }
+  55% { transform: perspective(600px) translate3d(0, 6px, 0px) rotateX(-6deg) scale(1.03); opacity: 1; }
+  100% { transform: perspective(600px) translate3d(0, 0, 0) rotateX(0deg) scale(1); opacity: 1; }
+}
+@keyframes popOut {
+  0% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 rgba(250,204,21,0); }
+  40% { transform: scale(1.12); opacity: 1; filter: brightness(1.15); box-shadow: 0 0 20px rgba(250,204,21,0.95); border-color: rgb(250,204,21); }
+  100% { transform: scale(0.5); opacity: 0.25; }
+}
+.animate-fly-in { animation: flyIn 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.animate-pop-out { animation: popOut 0.28s cubic-bezier(0.4, 0, 0.2, 1) forwards; pointer-events: none; }
+
+/* 實機引導：蘋果風格觸控圓點（Touch Puck）輕點與拖曳動畫 */
+@keyframes coachTapBob {
+  0%, 100% { transform: scale(1.08); opacity: 0.92; }
+  42% { transform: scale(0.8); opacity: 1; }
+  72% { transform: scale(1.02); opacity: 0.96; }
+}
+.animate-coach-tap {
+  animation: coachTapBob 1.25s cubic-bezier(0.32, 0.72, 0, 1) infinite;
+}
+@keyframes coachDragGlide {
+  0% { transform: translate(0px, 0px) scale(1.18); opacity: 0; }
+  12% { transform: translate(0px, 0px) scale(1); opacity: 0.95; }
+  22% { transform: translate(0px, 0px) scale(0.8); opacity: 1; }
+  72% { transform: translate(var(--dx, 0px), var(--dy, 80px)) scale(0.8); opacity: 1; }
+  84% { transform: translate(var(--dx, 0px), var(--dy, 80px)) scale(1.08); opacity: 0.92; }
+  100% { transform: translate(var(--dx, 0px), var(--dy, 80px)) scale(1.18); opacity: 0; }
+}
+.animate-coach-drag {
+  animation: coachDragGlide 2.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+@keyframes coachDragArcRotate {
+  0%, 22% { transform: rotate(0deg); }
+  72%, 100% { transform: rotate(var(--arc-deg, -42deg)); }
+}
+@keyframes coachDragPress {
+  0% { transform: scale(1.18); opacity: 0; }
+  12% { transform: scale(1); opacity: 0.95; }
+  22%, 72% { transform: scale(0.8); opacity: 1; }
+  84% { transform: scale(1.08); opacity: 0.92; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+.animate-coach-arc-rotate {
+  animation: coachDragArcRotate 2.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+.animate-coach-arc-press {
+  animation: coachDragPress 2.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+@keyframes coachSwipeY {
+  0% { transform: translate(22px, 26px) scale(1.14); opacity: 0; }
+  14% { transform: translate(22px, 26px) scale(0.84); opacity: 0.96; }
+  68% { transform: translate(22px, -26px) scale(0.84); opacity: 0.98; }
+  84% { transform: translate(22px, -28px) scale(1.06); opacity: 0.85; }
+  100% { transform: translate(22px, -30px) scale(1.16); opacity: 0; }
+}
+.animate-coach-swipe-y {
+  animation: coachSwipeY 1.85s cubic-bezier(0.32, 0.72, 0, 1) infinite;
+}
+@keyframes coachSwipeX {
+  0% { transform: translate(-28px, 26px) scale(1.14); opacity: 0; }
+  14% { transform: translate(-28px, 26px) scale(0.84); opacity: 0.96; }
+  68% { transform: translate(28px, 26px) scale(0.84); opacity: 0.98; }
+  84% { transform: translate(30px, 26px) scale(1.06); opacity: 0.85; }
+  100% { transform: translate(32px, 26px) scale(1.16); opacity: 0; }
+}
+.animate-coach-swipe-x {
+  animation: coachSwipeX 1.95s cubic-bezier(0.32, 0.72, 0, 1) infinite;
+}
+@keyframes quadZoneSweep {
+  0% { opacity: 0; }
+  35% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.animate-quad-sweep {
+  animation: quadZoneSweep 0.85s ease-in-out 1 both;
+}
+@keyframes lightSlotBreath {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 2px rgba(217, 119, 6, 0.35));
+  }
+  50% {
+    transform: scale(1.06);
+    filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.85));
+  }
+}
+.animate-light-breath {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lightSlotBreath 1.45s ease-in-out infinite;
+}
+@keyframes resultStarSlam {
+  0% { transform: scale(0.2) rotate(-28deg) translateY(10px); opacity: 0; }
+  62% { transform: scale(1.24) rotate(6deg) translateY(-3px); opacity: 1; }
+  82% { transform: scale(0.94) rotate(-2deg) translateY(0); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg) translateY(0); opacity: 1; }
+}
+.animate-result-star {
+  opacity: 0;
+  animation: resultStarSlam 0.56s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+}
+
+/* Lv.10 動徑平滑生長與三角形淡入動畫 */
+@keyframes lv10GrowRay {
+  0% { stroke-dashoffset: 360; opacity: 0.4; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes lv10SoftFade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+.animate-lv10-ray {
+  stroke-dasharray: 360;
+  animation: lv10GrowRay 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-lv10-fade {
+  animation: lv10SoftFade 0.28s ease-out both;
+}
+
+/* Lv.7 星光泡泡爆破與背景閃爍動畫 */
+@keyframes starBurstRing {
+  0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(1.9); opacity: 0; }
+}
+.animate-star-ring {
+  animation: starBurstRing 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes starBurstSpark {
+  0% { transform: translate(-50%, -50%) translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) scale(0.2); opacity: 0; }
+}
+.animate-star-spark {
+  animation: starBurstSpark 0.46s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes twinkleStar {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  50% { opacity: 0.9; transform: scale(1.2); }
+}
+.animate-twinkle {
+  animation: twinkleStar var(--tw-dur, 3s) ease-in-out var(--tw-delay, 0s) infinite;
+}
+
+@keyframes slowSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.animate-slow-spin {
+  animation: slowSpin 26s linear infinite;
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+.animate-float-slow {
+  animation: floatSlow 3.4s ease-in-out infinite;
+}
+
+/* Lv.13 電影級氣閘洩壓、晶片壓入卡榫與通電波紋特效 */
+@keyframes lv13SteamUp {
+  0% { transform: translate(-50%, 4px) scale(0.35, 0.45); opacity: 0.95; }
+  35% { opacity: 0.78; }
+  100% { transform: translate(-50%, -62px) scale(2.2, 1.8); opacity: 0; }
+}
+@keyframes lv13SteamDown {
+  0% { transform: translate(-50%, -4px) scale(0.35, 0.45); opacity: 0.95; }
+  35% { opacity: 0.78; }
+  100% { transform: translate(-50%, 62px) scale(2.2, 1.8); opacity: 0; }
+}
+@keyframes lv13ChipSeat {
+  0% { transform: translate(96px, -6px) scale(1.16); opacity: 0.45; }
+  44% { transform: translate(0px, -10px) scale(1.12); opacity: 1; }
+  72% { transform: translate(0px, 2px) scale(0.92); opacity: 1; }
+  88% { transform: translate(0px, -0.5px) scale(1.03); opacity: 1; }
+  100% { transform: translate(0px, 0px) scale(1); opacity: 1; }
+}
+@keyframes lv13PowerRing {
+  0% { transform: scale(0.65); opacity: 0.95; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+@keyframes lv13SeamFlash {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.lv13-steam-up { animation: lv13SteamUp 0.92s ease-out forwards; }
+.lv13-steam-down { animation: lv13SteamDown 0.92s ease-out forwards; }
+.lv13-chip-seat { animation: lv13ChipSeat 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.lv13-power-ring { animation: lv13PowerRing 0.72s 0.36s ease-out both; }
+.lv13-seam-flash { animation: lv13SeamFlash 0.5s ease-out forwards; }
+
+/* 薩爾達風格聖域地名浮現動畫（低調貼上緣，2.8s 淡入淡出） */
+@keyframes zeldaBannerInOut {
+  0% { opacity: 0; transform: translateY(-4px); }
+  18% { opacity: 1; transform: translateY(0); }
+  74% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-3px); }
+}
+@keyframes zeldaTitleTrack {
+  0% { letter-spacing: 0.14em; opacity: 0; }
+  26% { letter-spacing: 0.24em; opacity: 1; }
+  100% { letter-spacing: 0.26em; opacity: 1; }
+}
+@keyframes zeldaRuleExpand {
+  0% { transform: scaleX(0); opacity: 0; }
+  30% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+.animate-zelda-banner { animation: zeldaBannerInOut 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.animate-zelda-title { animation: zeldaTitleTrack 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.animate-zelda-rule { animation: zeldaRuleExpand 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; transform-origin: center; }

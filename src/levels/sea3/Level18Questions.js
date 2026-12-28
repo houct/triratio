@@ -1,0 +1,23 @@
+import { surveyTriangle } from '../../utils/lessonGeometry.js';
+
+// ==================== 第 18 關組件：暗夜燈塔探照燈 ＋ 巡航測繪車 ＋ 海圖群島（三角測量實景互動） ====================
+const LV18_SURVEY_POOLS = {
+  0: [
+    { id: 'm0_1', scene: 'searchlight', towerH: 40, targetDep: 30, boatX: 306, ans: '40√3', opts: ['40', '40√3', '20√3', '80'], formula: '俯角 30° = 仰角 30° ⇒ 水平距 d = 40 / tan 30° = 40√3 m' },
+    { id: 'm0_2', scene: 'searchlight', towerH: 50, targetDep: 45, boatX: 198, ans: '50', opts: ['25', '50', '50√2', '50√3'], formula: '俯角 45° = 仰角 45°（等腰直角）⇒ 水平距 d = 50 m' },
+    { id: 'm0_3', scene: 'searchlight', towerH: 60, targetDep: 60, boatX: 135, ans: '20√3', opts: ['30', '20√3', '60√3', '40√3'], formula: '俯角 60° = 仰角 60° ⇒ 水平距 d = 60 / tan 60° = 20√3 m' }
+  ],
+  1: [
+    { id: 'm1_1', scene: 'jeep', walkDist: 100, hypOpts: ['50', '100', '50√3', '100√3'], ans: '50√3', opts: ['50', '50√3', '100√3', '50√2'], formula: '外側 30°-30° 等腰 ⇒ 斜邊 = 100m ⇒ 塔高 h = 100·sin 60° = 50√3 m' },
+    { id: 'm1_2', scene: 'jeep', walkDist: 80, hypOpts: ['40', '80', '40√3', '80√3'], ans: '40√3', opts: ['40', '40√3', '80√3', '40√2'], formula: '外側 30°-30° 等腰 ⇒ 斜邊 = 80m ⇒ 塔高 h = 80·sin 60° = 40√3 m' },
+    { id: 'm1_3', scene: 'jeep', walkDist: 60, hypOpts: ['30', '60', '30√3', '60√3'], ans: '30√3', opts: ['30', '30√3', '60√3', '30√2'], formula: '外側 30°-30° 等腰 ⇒ 斜邊 = 60m ⇒ 塔高 h = 60·sin 60° = 30√3 m' }
+  ],
+  2: [
+    { id: 'm2_1', scene: 'sea_sine', law: 'sine', ab: '100', angA: 45, angC: 30, ans: '100√2', opts: ['50√2', '100', '100√2', '100√3'], eqHint: 'BC / sin 45° = 100 / sin 30°', formula: '正弦測距：BC / sin 45° = 100 / sin 30° ⇒ BC = 100√2 m' },
+    { id: 'm2_2', scene: 'sea_sine', law: 'sine', ab: '60', angA: 60, angC: 30, ans: '60√3', opts: ['30√3', '60', '60√2', '60√3'], eqHint: 'BC / sin 60° = 60 / sin 30°', formula: '正弦測距：BC / sin 60° = 60 / sin 30° ⇒ BC = 60√3 m' },
+    { id: 'm2_3', scene: 'sea_cos', law: 'cos', pa: 30, pb: 50, deg: 120, ans: '70', opts: ['60', '70', '80', '10√19'], eqHint: 'AB² = 30² + 50² − 2·30·50·cos 120°', formula: '餘弦測距：AB² = 900 + 2500 + 1500 = 4900 ⇒ AB = 70 m' },
+    { id: 'm2_4', scene: 'sea_cos', law: 'cos', pa: 50, pb: 80, deg: 60, ans: '70', opts: ['60', '70', '75', '90'], eqHint: 'AB² = 50² + 80² − 2·50·80·cos 60°', formula: '餘弦測距：AB² = 2500 + 6400 − 4000 = 4900 ⇒ AB = 70 m' }
+  ].map(surveyTriangle)
+};
+
+export { LV18_SURVEY_POOLS };
