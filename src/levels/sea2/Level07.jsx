@@ -1,3 +1,4 @@
+import { useDialGesture, dialAngle } from '../../core/useDialGesture.js';
 import { AngleSteps } from '../../components/AngleSteps.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CoachOverlay } from '../../components/CoachOverlay.jsx';
@@ -36,7 +37,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const maxLives = 3;
   const healTarget = 3;
   const {
-    gameState, progress, lives, healStreak, correctCount, wrongCount, elapsedSec,
+    gameState, progress, lives, healStreak, correctCount, correctedCount, wrongCount, elapsedSec,
     earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, currentStars, onUpdateStars });
@@ -45,7 +46,6 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const [stage, setStage] = useState('rotate'); // P0: 'rotate' -> 'quadrant'; P1/P2: 'quadrant' -> 'rotate'
   const [chosenQuadrant, setChosenQuadrant] = useState(null);
   const [currentAngle, setCurrentAngle] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
   const [feedbackAnim, setFeedbackAnim] = useState('');
   const [wrongBtnKey, setWrongBtnKey] = useState(null);
   const [isLockedSuccess, setIsLockedSuccess] = useState(false);
@@ -65,11 +65,6 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   });
 
   const containerRef = useRef(null);
-  const dialSvgRef = useRef(null);
-  const lastTickAngleRef = useRef(0);
-  const lastAtanRef = useRef(0);
-  const exactAngleRef = useRef(0);
-  const isDraggingRef = useRef(false);
   const isLockedRef = useRef(false);
   const angleBagsRef = useRef({ 0: [], 1: [], 2: [] });
   const lastAngleRef = useRef(null);
@@ -161,12 +156,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     ];
   }, [qPhase, stage]);
 
-  useEffect(() => { isDraggingRef.current = isDragging; }, [isDragging]);
-  useEffect(() => {
-    const preventTouchScroll = (e) => { if (isDraggingRef.current) e.preventDefault(); };
-    document.addEventListener('touchmove', preventTouchScroll, { passive: false });
-    return () => document.removeEventListener('touchmove', preventTouchScroll);
-  }, []);
+
 
   const generateNextTarget = (curProg) => {
     const phase = curProg >= starsThreshold[1] ? 2 : curProg >= starsThreshold[0] ? 1 : 0;
@@ -192,8 +182,6 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setCurrentAngle(0);
     setWrongBtnKey(null);
     setConceptTip(null);
-    exactAngleRef.current = 0;
-    lastTickAngleRef.current = 0;
   };
 
   const startGame = () => {
@@ -234,48 +222,15 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     }, 850);
   };
 
-  const handlePointerDown = (e) => {
-    if (isLockedRef.current || stage !== 'rotate' || !dialSvgRef.current || (!isRelaxMode && lives <= 0)) return;
-    setIsDragging(true);
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
-    const ctm = dialSvgRef.current.getScreenCTM();
-    if (!ctm) return;
-    const inv = ctm.inverse();
-    const svgX = inv.a * e.clientX + inv.c * e.clientY + inv.e;
-    const svgY = inv.b * e.clientX + inv.d * e.clientY + inv.f;
-    lastAtanRef.current = Math.atan2(origin.y - svgY, svgX - origin.x) * (180 / Math.PI);
-    exactAngleRef.current = currentAngle;
-  };
+  const { start: startDial, isDragging } = useDialGesture({
+    angle: currentAngle, setAngle: setCurrentAngle, origin, singleTurn: false,
+    onTick: () => { audio.sfxTick(); setConceptTip(null); }
+  });
 
-  const handlePointerMove = (e) => {
-    if (!isDragging || isLockedRef.current || stage !== 'rotate' || !dialSvgRef.current) return;
-    const ctm = dialSvgRef.current.getScreenCTM();
-    if (!ctm) return;
-    const inv = ctm.inverse();
-    const svgX = inv.a * e.clientX + inv.c * e.clientY + inv.e;
-    const svgY = inv.b * e.clientX + inv.d * e.clientY + inv.f;
-    const currentAtan = Math.atan2(origin.y - svgY, svgX - origin.x) * (180 / Math.PI);
-    let diff = currentAtan - lastAtanRef.current;
-    if (diff > 180) diff -= 360;
-    if (diff < -180) diff += 360;
-    exactAngleRef.current += diff;
-    lastAtanRef.current = currentAtan;
-    // 純 5° 細膩刻度
-    const snapped = Math.round(exactAngleRef.current / 5) * 5;
-    if (snapped !== lastTickAngleRef.current) {
-      audio.sfxTick();
-      lastTickAngleRef.current = snapped;
-      setConceptTip(null);
-    }
-    setCurrentAngle(snapped);
-  };
-
-  const handlePointerUp = (e) => {
-    if (!isDragging) return;
-    setIsDragging(false);
-    if (e?.currentTarget?.hasPointerCapture?.(e.pointerId)) {
-      try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (_) {}
-    }
+  const handlePointerDown = e => {
+    if (isLockedRef.current || stage !== 'rotate' || (!isRelaxMode && lives <= 0)) return;
+    if (showGuide) dismissGuide();
+    startDial(e);
   };
 
   const stepAngle = delta => {
@@ -284,11 +239,11 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     audio.sfxTick();
     setConceptTip(null);
     // 廣義角保留負號與圈數。
-    setCurrentAngle(currentAngle + delta);
+    setCurrentAngle(dialAngle(currentAngle + delta, false));
   };
 
   const handleLockAngle = () => {
-    if (isLockedRef.current || !question || stage !== 'rotate' || (!isRelaxMode && lives <= 0)) return;
+    if (isDragging || isLockedRef.current || !question || stage !== 'rotate' || (!isRelaxMode && lives <= 0)) return;
     if (question.phase === 0) {
       if (currentAngle === question.deg) {
         if (showGuide) dismissGuide();
@@ -476,14 +431,10 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             >
               <HintBanner tip={conceptTip} />
               <svg
-                ref={dialSvgRef}
                 viewBox={`0 0 ${width} ${height}`}
                 preserveAspectRatio="xMidYMid meet"
-                className={`w-full h-full object-contain select-none ${dialInteractive ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'}`}
+                className={`w-full h-full object-contain select-none ${dialInteractive ? 'cursor-grab active:cursor-grabbing touch-none' : 'cursor-default'}`}
                 onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
               >
                 <defs>
                   <pattern id="gridLv7" width="100" height="100" patternUnits="userSpaceOnUse" x="270" y="270">
@@ -741,7 +692,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}
-          correctCount={correctCount}
+          correctCount={correctCount} correctedCount={correctedCount}
           wrongCount={wrongCount}
           lives={lives}
           progress={progress}

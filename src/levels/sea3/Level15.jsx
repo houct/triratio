@@ -1,3 +1,4 @@
+import { useGeometryDrag } from '../../core/usePointerGesture.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { CoachOverlay } from '../../components/CoachOverlay.jsx';
 import { HintBanner, StagePhaseStrip, SuccessBadge } from '../../components/Feedback.jsx';
@@ -17,7 +18,7 @@ const Level15 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const maxLives = 3;
   const healTarget = 3;
   const {
-    gameState, progress, lives, healStreak, correctCount, wrongCount, elapsedSec,
+    gameState, progress, lives, healStreak, correctCount, correctedCount, wrongCount, elapsedSec,
     earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, currentStars, onUpdateStars });
@@ -159,30 +160,14 @@ const Level15 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     });
   };
 
+  const drag = useGeometryDrag();
   const handleArmPointerDown = (e) => {
     if (gameState !== 'playing' || !question || !isDragPhase || isSolved) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (showGuide) dismissGuide();
-    if (e.currentTarget.setPointerCapture) {
-      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
-    }
-    updateArmFromClient(e.clientX, e.clientY);
-    const onMove = (ev) => {
-      if (ev.cancelable) ev.preventDefault();
-      updateArmFromClient(ev.clientX, ev.clientY);
-    };
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-    window.addEventListener('pointermove', onMove, { passive: false });
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    if (drag.start(e, updateArmFromClient, () => setArmDeg(armDeg)) && showGuide) dismissGuide();
   };
 
   const handleConfirmP0 = () => {
+    if (drag.active.current) return;
     if (gameState !== 'playing' || !question || !isDragPhase || isSolved || (!isRelaxMode && lives <= 0)) return;
     if (showGuide) dismissGuide();
     if (armDeg === question.targetDeg) {
@@ -804,7 +789,7 @@ const Level15 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       {gameState === 'ended' && (
         <LevelResultScreen
           score={finalScore} baseScore={baseScore} earnedStars={earnedStars}
-          correctCount={correctCount} wrongCount={wrongCount} lives={lives}
+          correctCount={correctCount} correctedCount={correctedCount} wrongCount={wrongCount} lives={lives}
           progress={progress} targetTotal={starsThreshold[2]} elapsedSec={elapsedSec}
           lifeBonus={lifeBonus} accuracyBonus={accuracyBonus} speedBonus={speedBonus}
           accentClass="text-emerald-600" onCompleteLevel={onCompleteLevel} onRestart={startGame} onBackToMap={onBackToMap}

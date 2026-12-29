@@ -1,3 +1,4 @@
+import { useDialGesture, dialAngle } from '../../core/useDialGesture.js';
 import { AngleSteps } from '../../components/AngleSteps.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { CoachOverlay } from '../../components/CoachOverlay.jsx';
@@ -10,7 +11,7 @@ import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
 import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
-import { generateLevel10Question } from './Level10Questions.js';
+import { assignmentFor, generateLevel10Question } from './Level10Questions.js';
 
 // ==================== 第 10 關組件：星象羅盤師（Lv.7 轉角 ＋ Lv.10 貼邊填定義） ====================
 const LV11_NUM_CAPSULES = ['-√3', '-1', '0', '1', '√3', '√2', '2'];
@@ -21,7 +22,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
   const maxLives = 3;
   const healTarget = 3;
   const {
-    gameState, progress, lives, healStreak, correctCount, wrongCount, elapsedSec,
+    gameState, progress, lives, healStreak, correctCount, correctedCount, markRetry, wrongCount, elapsedSec,
     earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, currentStars, onUpdateStars });
@@ -30,7 +31,6 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
   const [question, setQuestion] = useState(null);
   const [stage, setStage] = useState('rotate'); // 'rotate' | 'assign' | 'define'
   const [currentAngle, setCurrentAngle] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
 
   // Step 2 (assign): 點選膠囊填入 x, y, r（支援預設 x→y→r 自動推進＋自行點框切換）
   const [assignedVals, setAssignedVals] = useState({ x: null, y: null, r: null });
@@ -60,23 +60,9 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
   });
 
   const containerRef = useRef(null);
-  const dialSvgRef = useRef(null);
-  const assignXRef = useRef(null);
-  const assignYRef = useRef(null);
-  const assignRRef = useRef(null);
-  const numSlotRef = useRef(null);
-  const denSlotRef = useRef(null);
-  const lastTickAngleRef = useRef(0);
-  const lastAtanRef = useRef(0);
-  const exactAngleRef = useRef(0);
-  const isDraggingRef = useRef(false);
-  const didDragRef = useRef(false);
-  const dragStartPtRef = useRef(null);
   const justSolvedAtRef = useRef(0);
   const bagRef = useRef({ specialBag: [], funcBag: [], lastAngle: undefined, p1AxisDone: false });
   const pendingNextRef = useRef(null);
-  const preferredAssignOrderRef = useRef(['x', 'y', 'r']);
-  const currentAssignOrderRef = useRef([]);
   const autoRotateRafRef = useRef(0);
   const autoRotateTimerRef = useRef(0);
 
@@ -102,17 +88,9 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
 
   const width = 540, height = 540, origin = { x: 270, y: 270 }, R = 190;
 
-  useEffect(() => { isDraggingRef.current = isDragging; }, [isDragging]);
-  useEffect(() => {
-    const preventTouchScroll = (e) => { if (isDraggingRef.current) e.preventDefault(); };
-    document.addEventListener('touchmove', preventTouchScroll, { passive: false });
-    return () => {
-      document.removeEventListener('touchmove', preventTouchScroll);
-      clearAutoRotate();
-    };
-  }, []);
+  useEffect(() => () => clearAutoRotate(), []);
 
-  // Phase 1 / Phase 2 開場自動旋轉終邊定位（停穩後直接進入 assign，且 r 已自動帶入）
+  // Phase 1 / Phase 2 開場自動旋轉終邊定位（停穩後直接進入 assign，已帶入本題已知量）
   useEffect(() => {
     clearAutoRotate();
     if (gameState !== 'playing' || !question || question.phase === 0) return;
@@ -153,8 +131,6 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
         autoRotateRafRef.current = requestAnimationFrame(step);
       } else {
         setCurrentAngle(target);
-        exactAngleRef.current = target;
-        lastTickAngleRef.current = target;
         autoRotateTimerRef.current = setTimeout(() => {
           if (cancelled) return;
           audio.sfxBonus();
@@ -180,15 +156,9 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
     setQuestion(q);
     setStage('rotate');
     setCurrentAngle(0);
-    exactAngleRef.current = 0;
-    lastTickAngleRef.current = 0;
-    const preKey = q.preGivenKey || 'r';
-    const preVal = preKey === 'x' ? q.xStr : preKey === 'y' ? q.yStr : q.rStr;
-    const initialAssigned = { x: null, y: null, r: null, [preKey]: preVal };
-    setAssignedVals(initialAssigned);
-    currentAssignOrderRef.current = [];
-    const firstEmpty = preferredAssignOrderRef.current.find(k => !initialAssigned[k]) || 'x';
-    setActiveAssignSlot(firstEmpty);
+    const { initial, missing } = assignmentFor(q);
+    setAssignedVals(initial);
+    setActiveAssignSlot(missing[0]);
     setWrongSlotKey(null);
     setRatioSlots([
       { num: null, den: null, solved: false },
@@ -222,63 +192,20 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
   const applyPenalty = (delayEndMs = 480) => recordWrong({ delayEndMs }).gameOver;
 
   // ==================== Step 1: 5° 拖曳終邊（轉到目標角自動鎖定） ====================
-  const handleDialPointerDown = (e) => {
-    if (isLockedSuccess) {
-      handleConfirmSkip();
-      return;
-    }
-    if (gameState !== 'playing' || stage !== 'rotate' || isAutoRotating || !dialSvgRef.current || (!isRelaxMode && lives <= 0)) return;
+  const { start: startDial, isDragging, didDragRef } = useDialGesture({
+    angle: currentAngle, setAngle: setCurrentAngle, origin, singleTurn: true,
+    onTick: () => audio.sfxTick(), onCommit: value => checkAngle(value)
+  });
+
+  const handleDialPointerDown = e => {
+    if (isLockedSuccess || gameState !== 'playing' || stage !== 'rotate' || isAutoRotating || (!isRelaxMode && lives <= 0)) return;
     if (showGuide) dismissGuide(false);
-    setIsDragging(true);
-    didDragRef.current = false;
-    dragStartPtRef.current = { x: e.clientX, y: e.clientY };
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
-    const ctm = dialSvgRef.current.getScreenCTM();
-    if (!ctm) return;
-    const inv = ctm.inverse();
-    const svgX = inv.a * e.clientX + inv.c * e.clientY + inv.e;
-    const svgY = inv.b * e.clientX + inv.d * e.clientY + inv.f;
-    lastAtanRef.current = Math.atan2(origin.y - svgY, svgX - origin.x) * (180 / Math.PI);
-    exactAngleRef.current = currentAngle;
-  };
-
-  const handleDialPointerMove = (e) => {
-    if (!isDragging || stage !== 'rotate' || !dialSvgRef.current) return;
-    if (dragStartPtRef.current && Math.hypot(e.clientX - dragStartPtRef.current.x, e.clientY - dragStartPtRef.current.y) >= 6) {
-      didDragRef.current = true;
-    }
-    const ctm = dialSvgRef.current.getScreenCTM();
-    if (!ctm) return;
-    const inv = ctm.inverse();
-    const svgX = inv.a * e.clientX + inv.c * e.clientY + inv.e;
-    const svgY = inv.b * e.clientX + inv.d * e.clientY + inv.f;
-    const currentAtan = Math.atan2(origin.y - svgY, svgX - origin.x) * (180 / Math.PI);
-    let diff = currentAtan - lastAtanRef.current;
-    if (diff > 180) diff -= 360;
-    if (diff < -180) diff += 360;
-    exactAngleRef.current += diff;
-    lastAtanRef.current = currentAtan;
-    const clamped = Math.max(-15, Math.min(360, exactAngleRef.current));
-    const snapped = ((Math.round(clamped / 5) * 5) % 360 + 360) % 360;
-    if (snapped !== lastTickAngleRef.current) {
-      audio.sfxTick();
-      lastTickAngleRef.current = snapped;
-    }
-    setCurrentAngle(snapped);
-  };
-
-  const handleDialPointerUp = (e) => {
-    if (!isDragging) return;
-    setIsDragging(false);
-    try { e?.currentTarget?.releasePointerCapture?.(e.pointerId); } catch (_) {}
-    const clamped = Math.max(-15, Math.min(360, exactAngleRef.current));
-    const finalAngle = didDragRef.current ? ((Math.round(clamped / 5) * 5) % 360 + 360) % 360 : currentAngle;
-    if (e.type !== 'pointercancel') checkAngle(finalAngle);
+    startDial(e);
   };
 
   const stepAngle = delta => {
     if (isLockedSuccess || isDragging || stage !== 'rotate' || isAutoRotating || (!isRelaxMode && lives <= 0)) return;
-    const angle = (currentAngle + delta + 360) % 360;
+    const angle = dialAngle(currentAngle + delta, true);
     setCurrentAngle(angle);
     audio.sfxTick();
     checkAngle(angle);
@@ -314,54 +241,30 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
   };
 
   // ==================== Step 2: 7 膠囊個別對應 x, y, r ====================
-  const getExpectedSlotVal = (slot) => !question ? '' : slot === 'x' ? question.xStr : slot === 'y' ? question.yStr : question.rStr;
-
   const attemptAssignSlot = (slot, val) => {
     if (gameState !== 'playing' || stage !== 'assign' || !question || assignedVals[slot] || (!isRelaxMode && lives <= 0)) return;
     if (showGuide) dismissGuide(false);
-    if (val === getExpectedSlotVal(slot)) {
+    if (val === getDisplayVal(slot)) {
       audio.sfxSelect();
       setConceptTip(null);
       setWrongSlotKey(null);
-      if (!currentAssignOrderRef.current.includes(slot)) {
-        currentAssignOrderRef.current.push(slot);
-      }
       const nextAssigned = { ...assignedVals, [slot]: val };
       setAssignedVals(nextAssigned);
       if (nextAssigned.x && nextAssigned.y && nextAssigned.r) {
-        if (question.phase === 0 && currentAssignOrderRef.current.length === 3) {
-          preferredAssignOrderRef.current = [...currentAssignOrderRef.current];
-        }
         audio.sfxBonus();
         setStage('define');
       } else {
-        const nextEmpty = preferredAssignOrderRef.current.find(k => !nextAssigned[k]);
+        const nextEmpty = assignment.missing.find(k => !nextAssigned[k]);
         if (nextEmpty) setActiveAssignSlot(nextEmpty);
       }
     } else {
       audio.sfxError();
+      markRetry();
       setWrongSlotKey(slot);
       setConceptTip({ text: question.assignTip, id: Date.now() });
       setFeedbackAnim('animate-shake');
       setTimeout(() => { setFeedbackAnim(''); setWrongSlotKey(null); }, 360);
     }
-  };
-
-  const findAssignSlot = (clientX, clientY) => {
-    const hit = (el, slot) => {
-      if (!el || assignedVals[slot]) return Infinity;
-      const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const d = Math.hypot(clientX - cx, clientY - cy);
-      return d <= 56 ? d : Infinity;
-    };
-    const cands = [
-      { slot: 'x', d: hit(assignXRef.current, 'x') },
-      { slot: 'y', d: hit(assignYRef.current, 'y') },
-      { slot: 'r', d: hit(assignRRef.current, 'r') }
-    ].sort((a, b) => a.d - b.d);
-    return cands[0].d < Infinity ? cands[0].slot : null;
   };
 
   const handleAssignChipClick = (val) => {
@@ -476,7 +379,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
     }
   };
 
-  const handleTagPointerDown = (e, key) => {
+  const handleTagClick = (e, key) => {
     if (stage === 'assign') {
       if (showGuide) dismissGuide(false);
       if (!assignedVals[key]) {
@@ -492,6 +395,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
     handleInputKey(key);
   };
 
+  const assignment = assignmentFor(question);
   const getDisplayVal = (key) => !question ? '' : key === 'x' ? question.xStr : key === 'y' ? question.yStr : question.rStr;
   const isSuccessKey = (k) => Boolean(isLockedSuccess && question && (question.targetSpecs || []).some(sp => sp.numKey === k || sp.denKey === k));
   const rayAngles = Array.from({ length: 24 }, (_, i) => i * 15);
@@ -562,7 +466,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                   {stage === 'rotate'
                     ? (isAutoRotating ? '✨ 自動定位終邊…' : '拖曳終邊至目標角度')
                     : stage === 'assign'
-                    ? `點選數字填入 ${['x', 'y', 'r'].filter(k => k !== (question.preGivenKey || 'r')).join(', ')}`
+                    ? assignment.prompt
                     : isLockedSuccess
                     ? '雙比值定義完成！'
                     : '點擊圖上 x, y, r 填入兩組比值！'}
@@ -636,15 +540,11 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
             <div data-board="main" onClick={handleConfirmSkip} className="relative w-full flex-1 min-h-0 bg-white flex items-center justify-center overflow-hidden">
               <HintBanner tip={conceptTip} />
               <svg
-                ref={dialSvgRef}
                 data-coach="lv11-board"
                 viewBox={`0 0 ${width} ${height}`}
                 preserveAspectRatio="xMidYMid meet"
                 className={`w-full h-full object-contain select-none ${stage === 'rotate' && !isAutoRotating ? 'cursor-grab active:cursor-grabbing touch-none' : ''}`}
                 onPointerDown={handleDialPointerDown}
-                onPointerMove={handleDialPointerMove}
-                onPointerUp={handleDialPointerUp}
-                onPointerCancel={handleDialPointerUp}
                 onClick={handleDialClick}
               >
                 <circle cx={origin.x} cy={origin.y} r={R} fill="none" stroke="#e2e8f0" strokeWidth="2" />
@@ -765,7 +665,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                       x1={origin.x} y1={origin.y} x2={question.ptP.x} y2={question.ptP.y}
                       stroke={isSuccessKey('r') ? '#10b981' : '#f59e0b'} strokeWidth={isSuccessKey('r') ? '8.5' : '7.5'} strokeLinecap="round"
                       className={`animate-lv10-ray ${stage === 'define' ? 'cursor-pointer' : ''}`}
-                      onPointerDown={(e) => handleTagPointerDown(e, 'r')}
+                      onClick={(e) => handleTagClick(e, 'r')}
                     />
 
                     {(() => {
@@ -775,11 +675,10 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                       const fg = isSuccessKey('r') ? '#ffffff' : '#b45309';
                       return (
                         <g
-                          ref={assignRRef}
                           data-coach={stage === 'assign' ? 'lv11-assign-r' : undefined}
                           transform={`translate(${(origin.x + question.ptP.x) / 2}, ${(origin.y + question.ptP.y) / 2})`}
                           className="animate-lv10-fade cursor-pointer"
-                          onPointerDown={(e) => handleTagPointerDown(e, 'r')}
+                          onClick={(e) => handleTagClick(e, 'r')}
                         >
                           <rect x="-50" y="-24" width="100" height="48" fill="transparent" />
                           <rect
@@ -806,11 +705,10 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                       const yPos = origin.y + (question.yNum >= 0 ? 28 : -28);
                       return (
                         <g
-                          ref={assignXRef}
                           data-coach={stage === 'assign' ? 'lv11-assign-x' : 'lv11-demo-tag'}
                           transform={`translate(${xPos}, ${yPos})`}
                           className="animate-lv10-fade cursor-pointer"
-                          onPointerDown={(e) => handleTagPointerDown(e, 'x')}
+                          onClick={(e) => handleTagClick(e, 'x')}
                         >
                           <rect x="-50" y="-24" width="100" height="48" fill="transparent" />
                           <rect
@@ -837,11 +735,10 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                       const yPos = question.yNum === 0 ? origin.y - 36 : question.ptFootY.y;
                       return (
                         <g
-                          ref={assignYRef}
                           data-coach={stage === 'assign' ? 'lv11-assign-y' : undefined}
                           transform={`translate(${xPos}, ${yPos})`}
                           className={`animate-lv10-fade ${stage === 'define' ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
-                          onPointerDown={(e) => handleTagPointerDown(e, 'y')}
+                          onClick={(e) => handleTagClick(e, 'y')}
                         >
                           <rect x="-50" y="-24" width="100" height="48" fill="transparent" />
                           <rect
@@ -911,7 +808,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}
-          correctCount={correctCount}
+          correctCount={correctCount} correctedCount={correctedCount}
           wrongCount={wrongCount}
           lives={lives}
           progress={progress}
@@ -932,35 +829,21 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
         active={guideMode === 'manual' || (showGuide && gameState === 'playing')}
         mode={guideMode || 'spotlight'}
         onDismiss={dismissGuide}
-        steps={guideMode === 'manual' ? (
-          question?.phase === 0 ? [
-            { text: '拖曳終邊或用 ±5° 微調，對準目標角即自動鎖定。' },
-            { text: '依幾何圖形與位置，點選數字膠囊，依序填入 x、y、r。' },
-            { text: '將圖上的 x、y、r 標籤拖進（或點擊填入）分子與分母格求比值。' }
-          ] : [
-            { text: '第二、三階段終邊會自動旋轉定位，並已帶入動徑 r。' },
-            { text: '從 5 顆數字膠囊點選填入 x、y（軸上點留意 0 與 ±1）。' },
-            { text: '依序點擊圖上的 x、y、r 標籤填入分子與分母格求比值。' }
-          ]
-        ) : stage === 'assign' ? [
+        steps={guideMode === 'manual' ? [
+          { text: question?.phase === 0 ? '拖曳終邊或用 ±5° 微調，對準目標角即自動鎖定。' : '終邊會自動定位。先確認象限或坐標軸的正負方向。' },
+          { text: assignment.guide },
+          { text: '點擊圖上的 x、y、r 標籤，填入分子和分母格求比值。' }
+        ] : stage === 'assign' ? [
           {
-            targets: question?.phase > 0 ? [
+            targets: [
               { id: 'lv11-num-pool', shape: 'pill', pad: 8 },
-              { id: 'lv11-assign-x', shape: 'pill', pad: 10 },
-              { id: 'lv11-assign-y', shape: 'pill', pad: 10 }
-            ] : [
-              { id: 'lv11-num-pool', shape: 'pill', pad: 8 },
-              { id: 'lv11-assign-x', shape: 'pill', pad: 10 },
-              { id: 'lv11-assign-y', shape: 'pill', pad: 10 },
-              { id: 'lv11-assign-r', shape: 'pill', pad: 10 }
+              ...assignment.missing.map(key => ({ id: 'lv11-assign-' + key, shape: 'pill', pad: 10 }))
             ],
             target: 'lv11-num-pool',
             tap: false,
             drag: false,
             placement: 'top',
-            text: question?.phase > 0
-              ? '動徑 r 已自動帶入！點擊下方數值直接填入呼吸框，或按住拖進 x、y 任一格！'
-              : '點擊下方數值直接填入呼吸框，或按住拖進 x、y、r 任一格（點圖上框可切換順序）！',
+            text: assignment.guide,
             shape: 'pill',
             pad: 8
           }

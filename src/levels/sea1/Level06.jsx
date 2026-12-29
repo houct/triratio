@@ -17,7 +17,7 @@ const Level06 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const maxLives = 3;
   const healTarget = 3;
   const {
-    gameState, progress, lives, healStreak, correctCount, wrongCount, elapsedSec,
+    gameState, progress, lives, healStreak, correctCount, correctedCount, markRetry, wrongCount, elapsedSec,
     earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, currentStars, onUpdateStars });
@@ -172,7 +172,7 @@ const Level06 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           pad: 8,
           shape: 'rect',
           tap: false,
-          desc: '第二階段起需先求出第三邊！依畢氏算式心算後，請點選數字填入「?」邊（亦支援拖曳）'
+          desc: '第二階段起需先求出第三邊！依畢氏算式心算後，請點選數字填入「?」邊。'
         }
       ];
     }
@@ -185,7 +185,7 @@ const Level06 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           pad: 8,
           shape: 'rect',
           tap: false,
-          desc: '第三階段隱藏算式提示並翻轉圖形！請純心算第三邊並點選數字填入（亦支援拖曳）'
+          desc: '第三階段隱藏算式提示並翻轉圖形！請純心算第三邊並點選數字填入。'
         }
       ];
     }
@@ -198,7 +198,7 @@ const Level06 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
         shape: 'rect',
         tap: false,
         placement: 'bottom',
-        desc: '三邊已就緒！請直接點擊三角形上的邊長數字填入分子與分母槽（亦支援拖曳）'
+        desc: '三邊已就緒！請直接點擊三角形上的邊長數字填入分子與分母槽。'
       }
     ];
   }, [edgesReady, needFillMissing, guideMode, qPhase]);
@@ -277,6 +277,7 @@ const Level06 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       setConceptTip(null);
     } else {
       audio.sfxError();
+      markRetry();
       setWrongEdgeRole(question.missingRole);
       setConceptTip({
         text: question.phase === 1
@@ -388,7 +389,7 @@ const Level06 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             <div className="w-20 h-20 mx-auto rounded-3xl bg-teal-100 border-4 border-teal-500 flex items-center justify-center text-4xl shadow-inner animate-bounce">📐</div>
             <h2 className="text-2xl font-black text-teal-950 tracking-wide">知一求一聖殿</h2>
             <p className="text-xs text-slate-500 font-bold leading-relaxed max-w-xs mx-auto">
-              先將已知三角比的兩邊數字拖回空白三角形，再用<span className="text-teal-600 font-black">畢氏三元數</span>求出另一個三角比！
+              先點選已知的分子和分母，再點選三角形的對應邊，再用<span className="text-teal-600 font-black">畢氏三元數</span>求出另一個三角比！
             </p>
           </div>
           <CompactStarPills starsThreshold={starsThreshold} livesMode maxLives={maxLives} />
@@ -683,7 +684,7 @@ const Level06 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}
-          correctCount={correctCount}
+          correctCount={correctCount} correctedCount={correctedCount}
           wrongCount={wrongCount}
           lives={lives}
           progress={progress}

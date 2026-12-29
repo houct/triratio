@@ -16,7 +16,7 @@ const Level12 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const maxLives = 3;
   const healTarget = 3;
   const {
-    gameState, progress, lives, healStreak, correctCount, wrongCount, elapsedSec,
+    gameState, progress, lives, healStreak, correctCount, correctedCount, wrongCount, elapsedSec,
     earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, unitLabel: '題', currentStars, onUpdateStars });
@@ -143,11 +143,12 @@ const Level12 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       stepMissedRef.current = true;
       const { gameOver } = recordWrong({ delayEndMs: 460 });
       const isYAxisMistake = !okRef && selRef === 90 - question.refDeg;
-      const tipText = !okSign
-        ? question.signTip
-        : isYAxisMistake
-        ? `看與 ${question.axisAnchor}（非 y 軸）的差距：${question.formulaText}`
+      const angleTip = isYAxisMistake
+        ? '從 ' + question.axisAnchor + ' 量到終邊。' + question.formulaText
         : question.refTip;
+      const tipText = !okSign
+        ? (okRef ? '參考角正確，再看符號。' : '先判斷符號，再檢查參考角。') + question.signTip
+        : '符號正確，再看參考角。' + angleTip;
       setConceptTip({ text: tipText, id: Date.now() });
       setWrongLock(true);
       setFeedbackAnim('animate-shake');
@@ -538,7 +539,7 @@ const Level12 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}
-          correctCount={correctCount}
+          correctCount={correctCount} correctedCount={correctedCount}
           wrongCount={wrongCount}
           lives={lives}
           progress={progress}

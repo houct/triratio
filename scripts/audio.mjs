@@ -36,6 +36,7 @@ export async function checkAudio(browser) {
     delete audio.scheduleBgmTone;
     audio.init();
     audio.setAudioPrefs({ classroomMode: true });
+    if (audio.sfxDroneWhir() || audio.sfxRocketThrust()) throw Error('教室模式應關閉持續音效');
     audio.setBgmScene('map');
     const quiet = !requests && audio.bgmTimer === null;
     audio.setAudioPrefs({ classroomMode: false });
@@ -47,6 +48,11 @@ export async function checkAudio(browser) {
     audio.setBgmScene('playing');
     const stopped = !audio.mapSource && audio.bgmTimer !== null;
     audio.setAudioPrefs({ bgmEnabled: false });
+    const motors = [audio.sfxDroneWhir(1.5), audio.sfxRocketThrust(2.0)];
+    for (const stop of motors) {
+      if (typeof stop !== 'function') throw Error('缺少推進聲停止函數');
+      stop();
+    }
     await audio.ctx.close();
     return { arrangements, quiet, fallback, playing, stopped };
   }, source);

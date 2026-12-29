@@ -18,6 +18,10 @@ const useLivesLevelSession = ({
   const [lives, setLives] = useState(maxLives);
   const [healStreak, setHealStreak] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
+  // 學習回饋獨立計數，避免把同一道題的多次嘗試當成多題。
+  const [correctedCount, setCorrectedCount] = useState(0);
+  const retryRef = useRef(false);
+  const markRetry = useCallback(() => { retryRef.current = true; }, []);
   const [wrongCount, setWrongCount] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
   const startTimeRef = useRef(Date.now());
@@ -73,6 +77,8 @@ const useLivesLevelSession = ({
     setLives(maxLives);
     setHealStreak(0);
     setCorrectCount(0);
+    setCorrectedCount(0);
+    retryRef.current = false;
     setWrongCount(0);
     setElapsedSec(0);
     startTimeRef.current = Date.now();
@@ -82,6 +88,9 @@ const useLivesLevelSession = ({
   }, [maxLives, debugPhase, starThresholds]);
 
   const recordCorrect = useCallback(({ wasMissed = false, delayEndMs = 460 } = {}) => {
+    // 第 05 關同時有多張卡片，錯題歸屬由關卡傳入的 wasMissed 決定。
+    if (wasMissed || retryRef.current) setCorrectedCount(n => n + 1);
+    retryRef.current = false;
     questionMissedRef.current = false;
     const nextProg = progress + 1;
     setProgress(nextProg);
@@ -122,6 +131,7 @@ const useLivesLevelSession = ({
     if (capPerQuestion && questionMissedRef.current) {
       return { gameOver: false, nextLives: lives, capped: true };
     }
+    if (capPerQuestion) retryRef.current = true;
     questionMissedRef.current = true;
     setWrongCount(w => w + 1);
     setHealStreak(0);
@@ -140,7 +150,7 @@ const useLivesLevelSession = ({
 
   return {
     gameState, setGameState, progress, lives, maxLives, healStreak, healTarget,
-    correctCount, wrongCount, elapsedSec, earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
+    correctCount, correctedCount, markRetry, wrongCount, elapsedSec, earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
     startSession, recordCorrect, recordWrong, finishNow
   };
 };

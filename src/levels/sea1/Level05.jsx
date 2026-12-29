@@ -15,7 +15,7 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const maxLives = 3;
   const healTarget = 3;
   const {
-    gameState, progress, lives, healStreak, correctCount, wrongCount, elapsedSec,
+    gameState, progress, lives, healStreak, correctCount, correctedCount, wrongCount, elapsedSec,
     earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, unitLabel: '題', currentStars, onUpdateStars });
@@ -37,7 +37,6 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const { showGuide, guideMode, openGuide, dismissGuide } = useLevelGuide(currentStars, hasSeenGuide, onMarkGuideSeen);
 
   const containerRef = useRef(null);
-  const bagRef = useRef({ 0: [], 1: [], 2: [] });
   const missedLeftUidsRef = useRef(new Set());
   const waveClearTimerRef = useRef(null);
   const pendingWaveNextRef = useRef(null);
@@ -54,7 +53,7 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
   const spawnNextWave = (curProg) => {
     const phase = curProg >= starsThreshold[1] ? 2 : curProg >= starsThreshold[0] ? 1 : 0;
-    const w = buildLv5RelationsWave(phase, bagRef.current);
+    const w = buildLv5RelationsWave(phase);
     missedLeftUidsRef.current = new Set();
     setLeftCards(w.leftCards);
     setRightCards(w.rightCards);
@@ -73,7 +72,6 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const startGame = () => {
     clearTimeout(waveClearTimerRef.current);
     pendingWaveNextRef.current = null;
-    bagRef.current = { 0: [], 1: [], 2: [] };
     missedLeftUidsRef.current = new Set();
     setFeedbackAnim('');
     const initProg = startSession();
@@ -342,7 +340,7 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}
-          correctCount={correctCount}
+          correctCount={correctCount} correctedCount={correctedCount}
           wrongCount={wrongCount}
           lives={lives}
           progress={progress}

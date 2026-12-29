@@ -1,3 +1,4 @@
+import { useGeometryDrag } from '../../core/usePointerGesture.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { CoachOverlay } from '../../components/CoachOverlay.jsx';
 import { HintBanner, StagePhaseStrip, SuccessBadge } from '../../components/Feedback.jsx';
@@ -10,7 +11,7 @@ import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
 import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
 import { shuffle } from '../../utils/shuffle.js';
-import { LV17_COS_P0_EXPLORE, LV17_COS_P1_COS, LV17_COS_P1_SIDE, LV17_COS_P2 } from './Level17Questions.js';
+import { cosineTask, LV17_COS_P0_EXPLORE, LV17_COS_P1_COS, LV17_COS_P1_SIDE, LV17_COS_P2 } from './Level17Questions.js';
 
 const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
   const { isRelaxMode } = React.useContext(GameModeContext);
@@ -18,7 +19,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const maxLives = 3;
   const healTarget = 3;
   const {
-    gameState, progress, lives, healStreak, correctCount, wrongCount, elapsedSec,
+    gameState, progress, lives, healStreak, correctCount, correctedCount, wrongCount, elapsedSec,
     earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, currentStars, onUpdateStars });
@@ -176,30 +177,14 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     });
   };
 
+  const drag = useGeometryDrag();
   const handleCosArmPointerDown = (e) => {
     if (gameState !== 'playing' || !question || !isDragPhase || solvedAns) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (showGuide) dismissGuide();
-    if (e.currentTarget.setPointerCapture) {
-      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
-    }
-    updateCosArmFromClient(e.clientX, e.clientY);
-    const onMove = (ev) => {
-      if (ev.cancelable) ev.preventDefault();
-      updateCosArmFromClient(ev.clientX, ev.clientY);
-    };
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
-    window.addEventListener('pointermove', onMove, { passive: false });
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    if (drag.start(e, updateCosArmFromClient, () => setArmDeg(armDeg)) && showGuide) dismissGuide();
   };
 
   const handleConfirmP0 = () => {
+    if (drag.active.current) return;
     if (gameState !== 'playing' || !question || !isDragPhase || solvedAns || (!isRelaxMode && lives <= 0)) return;
     if (showGuide) dismissGuide();
     if (armDeg === question.targetDeg) {
@@ -311,6 +296,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     return 'border-amber-400 bg-amber-100 text-amber-900 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.5)]';
   };
 
+  const task = cosineTask(question?.mode);
   const isSideMode = !question || question.mode === 'side';
   const usedEdgeIds = new Set([slots.a?.id, slots.b?.id, question?.mode === 'cos' ? slots.third?.id : null].filter(Boolean));
   const usedAngId = question?.mode === 'side' ? slots.third?.id : null;
@@ -335,7 +321,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           />
 
           <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-amber-900 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${solvedAns ? 'ring-4 ring-emerald-400/75' : ''}`}>
-            <StagePhaseStrip phase={qPhase} labels={['物理探索 • 張合夾角看畢氏與餘弦修正項', '防干擾列式 × 反求 cos θ（順序不限）', '公式代入 ＋ 輕量心算求邊長']} />
+            <StagePhaseStrip phase={qPhase} labels={['物理探索 • 張合夾角看畢氏與餘弦修正項', '防干擾列式 • ' + task.goal, '公式代入與心算 • ' + task.goal]} />
 
             {/* 置頂清爽指令列（比照 Lv.15 / Lv.16 統一高易讀版面） */}
             <div className="bg-gradient-to-r from-amber-800 to-orange-900 min-h-[44px] px-3 py-1.5 flex justify-between items-center text-white border-b-2 border-amber-950 shrink-0">
@@ -851,7 +837,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             steps={guideMode === 'manual' ? [
               { desc: '第一階段：拖曳光臂張合夾角，觀察 90° 時修正項歸零成畢氏定理、120° 鈍角時負負得正變長！' },
               { desc: '第二、三階段：點選圖中「兩條鄰邊」與「夾角」（或反求 cos θ 時點「對邊」），順序不限、系統自動同步代入！' },
-              { desc: '第三階段填完公式後，搭配小提示心算選出邊長 x！' }
+              { desc: '第三階段填完公式後，依題目心算邊長 x 或 cos θ。' }
             ] : isDragPhase ? [
               {
                 targets: [
@@ -865,7 +851,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                 desc: '按住金色圓球沿圓弧拖曳張合夾角，觀察修正項與對邊 c 的變化，調好後按「鎖定」！'
               }
             ] : (qPhase === 2 && formulaDone) ? [
-              { target: 'lv17-opts', shape: 'pill', pad: 6, tap: false, placement: 'top', desc: '公式已完成！搭配 cos 提示心算選出邊長 x！' }
+              { target: 'lv17-opts', shape: 'pill', pad: 6, tap: false, placement: 'top', desc: task.finish }
             ] : [
               {
                 targets: [
@@ -874,7 +860,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                 ],
                 tap: false,
                 placement: 'bottom',
-                desc: '直接點選三角形上的鄰邊與夾角（或對邊，順序不限），系統會自動同步代入公式！'
+                desc: task.setup
               }
             ]}
           />
@@ -884,7 +870,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       {gameState === 'ended' && (
         <LevelResultScreen
           score={finalScore} baseScore={baseScore} earnedStars={earnedStars}
-          correctCount={correctCount} wrongCount={wrongCount} lives={lives}
+          correctCount={correctCount} correctedCount={correctedCount} wrongCount={wrongCount} lives={lives}
           progress={progress} targetTotal={starsThreshold[2]} elapsedSec={elapsedSec}
           lifeBonus={lifeBonus} accuracyBonus={accuracyBonus} speedBonus={speedBonus}
           accentClass="text-amber-600" onCompleteLevel={onCompleteLevel} onRestart={startGame} onBackToMap={onBackToMap}

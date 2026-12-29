@@ -1,3 +1,4 @@
+import { coordinateRatio } from '../../data/ratios.js';
 import { shuffle, shuffleInPlace } from '../../utils/shuffle.js';
 
 // ==================== 第 9 關隨機題目生成器：坐標網格建築師 ====================
@@ -12,8 +13,6 @@ const generateLevel9Question = (phase, bagState = null, allowAxisPoint = false) 
     ];
     const ap = axisPool[Math.floor(Math.random() * axisPool.length)];
     const targetFunc = ap.funcs[Math.floor(Math.random() * ap.funcs.length)];
-    const correctNumeratorKey = targetFunc === 'cos' ? 'x' : 'y';
-    const correctDenominatorKey = targetFunc === 'tan' ? 'x' : 'r';
     const k = Math.max(Math.abs(ap.xVal), Math.abs(ap.yVal));
     const rOptions = [{ label: ap.rVal, isCorrect: true }];
     const used = new Set([ap.rVal]);
@@ -22,11 +21,6 @@ const generateLevel9Question = (phase, bagState = null, allowAxisPoint = false) 
       if (!used.has(d)) { used.add(d); rOptions.push({ label: d, isCorrect: false }); }
     }
     shuffleInPlace(rOptions);
-    const coordTipMap = {
-      sin: '廣義角定義：sin(θ) = y / r（縱坐標 ÷ 動徑長）',
-      cos: '廣義角定義：cos(θ) = x / r（橫坐標 ÷ 動徑長）',
-      tan: '廣義角定義：tan(θ) = y / x（縱坐標 ÷ 橫坐標）'
-    };
     const axisFuncs = ap.funcs.length <= 2
       ? [...ap.funcs]
       : (() => {
@@ -34,12 +28,7 @@ const generateLevel9Question = (phase, bagState = null, allowAxisPoint = false) 
           const second = other[Math.floor(Math.random() * other.length)];
           return ['sin', 'cos', 'tan'].filter(f => f === targetFunc || f === second);
         })();
-    const targetSpecs = axisFuncs.map(f => ({
-      func: f,
-      numKey: f === 'cos' ? 'x' : 'y',
-      denKey: f === 'tan' ? 'x' : 'r',
-      tip: coordTipMap[f]
-    }));
+    const targetSpecs = axisFuncs.map(coordinateRatio);
     return {
       phase, quad: 0, isAxis: true,
       xVal: ap.xVal, yVal: ap.yVal, rVal: ap.rVal, rNum: ap.rNum, r2: ap.r2,
@@ -140,11 +129,6 @@ const generateLevel9Question = (phase, bagState = null, allowAxisPoint = false) 
   const rNum = base.rNum;
   const r2 = base.r2;
 
-  let correctNumeratorKey = 'y', correctDenominatorKey = 'r';
-  if (targetFunc === 'sin') { correctNumeratorKey = 'y'; correctDenominatorKey = 'r'; }
-  else if (targetFunc === 'cos') { correctNumeratorKey = 'x'; correctDenominatorKey = 'r'; }
-  else { correctNumeratorKey = 'y'; correctDenominatorKey = 'x'; }
-
   // Phase 1/2 針對性迷思誘答（3-4-5 陷阱、45° 誤認、加減號記反、忘記開根號、直接相加）
   const ax = Math.abs(xVal), ay = Math.abs(yVal);
   const diff2 = Math.abs(ax * ax - ay * ay);
@@ -172,20 +156,10 @@ const generateLevel9Question = (phase, bagState = null, allowAxisPoint = false) 
   }
   shuffleInPlace(rOptions);
 
-  const coordTipMap = {
-    sin: '廣義角定義：sin(θ) = y / r（縱坐標 ÷ 動徑長）',
-    cos: '廣義角定義：cos(θ) = x / r（橫坐標 ÷ 動徑長）',
-    tan: '廣義角定義：tan(θ) = y / x（縱坐標 ÷ 橫坐標）'
-  };
   const otherFuncs = ['sin', 'cos', 'tan'].filter(f => f !== targetFunc);
   const secondFunc = otherFuncs[Math.floor(Math.random() * otherFuncs.length)];
   const chosenTwo = ['sin', 'cos', 'tan'].filter(f => f === targetFunc || f === secondFunc);
-  const targetSpecs = chosenTwo.map(f => ({
-    func: f,
-    numKey: f === 'cos' ? 'x' : 'y',
-    denKey: f === 'tan' ? 'x' : 'r',
-    tip: coordTipMap[f]
-  }));
+  const targetSpecs = chosenTwo.map(coordinateRatio);
 
   return {
     phase, quad: q, xVal, yVal, rVal: rLabel, rNum, r2, key,

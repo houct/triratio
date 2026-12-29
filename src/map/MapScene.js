@@ -2403,6 +2403,16 @@ const mountMapScene = ({
     });
 
     controls.update();
+    // 手機直向邊緣只偏移星數標籤，星門、碰撞與光橋的位置不變。
+    for (const { gateSign } of gates) {
+      const view = gateSign.getWorldPosition(pinPosition).applyMatrix4(camera.matrixWorldInverse);
+      if (view.z >= -camera.near) continue;
+      const scale = camera.projectionMatrix.elements[0] / -view.z;
+      const x = view.x * scale;
+      const half = gateSign.scale.x * scale / 2;
+      const inset = Math.max(0, 1 - half - 4 / width);
+      gateSign.center.x = 0.5 + THREE.MathUtils.clamp((x - THREE.MathUtils.clamp(x, -inset, inset)) / (2 * half), -0.5, 0.5);
+    }
     projectPin(guidePinRef.current, nodeObjects[1], true);
     projectPin(shrinePinRef.current, nodeObjects.shrine_1);
     projectPin(shrine2PinRef.current, nodeObjects.shrine_2);

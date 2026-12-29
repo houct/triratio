@@ -335,6 +335,9 @@ button:is(.btn-3d-blue,.btn-3d-yellow,.btn-3d-green,.btn-3d-red):active { transf
 }
 [data-angle-steps] > button { min-height:44px; font-size:15px; }
 [data-angle-steps] > [data-coach="lv7-lock-btn"] { letter-spacing:0; padding-block:10px; }
+[data-value-drum] { height:100px; }
+[data-value-drum] > button { height:31px; flex-shrink:0; font-size:12px; }
+[data-angle-shift] { min-height:30px; }
 [data-direction-pad] > button { min-width:30px; min-height:30px; }
 @media (min-width:370px) and (min-height:500px), (min-width:850px) and (min-height:420px) {
   [data-direction-pad] { width:102px; height:102px; }
@@ -378,4 +381,29 @@ button:is(.btn-3d-blue,.btn-3d-yellow,.btn-3d-green,.btn-3d-red):active { transf
 @media (min-width:740px) and (min-height:640px) {
   [data-coach-card] button { min-height:42px; min-width:72px; }
   [data-coach-card] span:last-child, [data-hint] { font-size:15px; }
+}
+
+/* 讓短螢幕也能同時看到星等、訂正與下一步。 */
+@media (max-height:720px) {
+  .trial-result { margin-block:4px; padding:8px; }
+  .trial-result h3 { font-size:19px; line-height:1.25; margin-bottom:4px; }
+  .trial-result .result-stars { padding:5px 4px; flex-direction:row; gap:8px; margin-bottom:6px; }
+  .trial-result .result-stars > div:first-child { margin-bottom:0; padding-inline:5px; }
+  .trial-result .result-stars svg { width:32px; height:32px; }
+  .trial-result .result-stars > div:last-child { gap:5px; }
+  .trial-result .result-score { padding:5px; margin-bottom:6px; }
+  .trial-result .result-score .text-4xl { font-size:26px; }
+  .trial-result .result-score .flex-wrap { gap:3px; margin-top:2px; }
+  .trial-result .result-score span { padding-inline:4px; }
+  .trial-result .result-facts { gap:4px; margin-bottom:6px; }
+  .trial-result .result-facts > div { padding:5px 2px; }
+  .trial-result .result-facts .font-mono { font-size:12px; line-height:16px; }
+  .trial-result .result-actions { padding-top:3px; }
+  .trial-result .result-actions button { margin-block:1px; padding-block:7px; min-height:36px; }
+}
+@media (orientation:landscape) and (min-width:520px) and (max-height:540px) {
+  .trial-result { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.12fr); gap:10px; align-items:safe center; }
+  .trial-result .result-score { margin-bottom:0; }
+  .trial-result .result-stars > div:first-child { letter-spacing:0; }
+  .trial-result .result-actions button { font-size:13px; }
 }

@@ -1,3 +1,4 @@
+import { coordinateRatio } from '../../data/ratios.js';
 import { EVAL_MAP, TEXT_MAP } from '../../data/trig.js';
 import { shuffle } from '../../utils/shuffle.js';
 
@@ -134,17 +135,10 @@ const generateLevel10Question = (phase, bagState = null) => {
         const second = others[Math.floor(Math.random() * others.length)];
         return ['sin', 'cos', 'tan'].filter(f => f === targetFunc || f === second);
       })();
-  const targetSpecs = chosenTwo.map(f => {
-    const numKey = f === 'cos' ? 'x' : 'y';
-    const denKey = f === 'tan' ? 'x' : 'r';
-    return {
-      func: f,
-      numKey,
-      denKey,
-      exactValText: TEXT_MAP['val'][EVAL_MAP[f][String(principal)]],
-      tip: `廣義角定義：${f}(θ) = ${numKey} / ${denKey}`
-    };
-  });
+  const targetSpecs = chosenTwo.map(f => ({
+    ...coordinateRatio(f),
+    exactValText: TEXT_MAP.val[EVAL_MAP[f][String(principal)]]
+  }));
   const correctNumeratorKey = targetSpecs[0].numKey;
   const correctDenominatorKey = targetSpecs[0].denKey;
   const exactValText = targetSpecs[0].exactValText;
@@ -162,5 +156,18 @@ const generateLevel10Question = (phase, bagState = null) => {
     conceptTip: targetSpecs[0].tip
   };
 };
+
+// 讓已知量、操作說明和聚光目標來自同一題。軸上點的 0 也是已知數。
+export function assignmentFor(q) {
+  const given = q?.preGivenKey ?? 'r';
+  const value = q?.[given + 'Str'];
+  const missing = ['x', 'y', 'r'].filter(k => k !== given);
+  const prompt = '點選數字填入 ' + missing.join('、');
+  return {
+    initial: { x: null, y: null, r: null, [given]: value },
+    missing, prompt,
+    guide: q ? '已知 ' + given + ' = ' + value + '。' + prompt + '。點空格可切換順序。' : ''
+  };
+}
 
 export { generateLevel10Question };

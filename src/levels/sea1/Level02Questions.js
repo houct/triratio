@@ -1,3 +1,4 @@
+import { ratioDefMap } from '../../data/ratios.js';
 import { centerTriangleBoundingBox, computeOutwardMidPt } from '../../utils/geometry.js';
 
 // ==================== 第 2 關隨機題目生成器：逆向破譯（畢氏整數對＋角度位置＋旋轉） ====================
@@ -66,11 +67,6 @@ const generateLevel2Question = (phase, prevKey = '', usedKeys = null) => {
     midPt: computeOutwardMidPt(side.p1, side.p2, centroid, 24)
   }));
 
-  const ratioDefMap = {
-    sin: { num: 'opp', den: 'hyp', formula: '對邊 ÷ 斜邊' },
-    cos: { num: 'adj', den: 'hyp', formula: '鄰邊 ÷ 斜邊' },
-    tan: { num: 'opp', den: 'adj', formula: '對邊 ÷ 鄰邊' }
-  };
   const def = ratioDefMap[targetFunc];
   const numEdge = edgesWithStyles.find(e => e.id === def.num);
   const denEdge = edgesWithStyles.find(e => e.id === def.den);

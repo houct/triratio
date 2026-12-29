@@ -71,12 +71,15 @@ const createRoutes = ({ nodeObjects, scene, createEngravedTexture }) => {
         });
         const gateSign = new THREE.Sprite(gateSignMat);
         gateSign.scale.set(1.45, 0.72, 1);
-        gateSign.position.set(0, 1.68, 0);
+        // 保留星數門檻的前景位置，避開遠景的關號。
+        gateSign.renderOrder = 3;
+        gateSign.position.set(0, 2.45, 0);
         gateGroup.add(gateSign);
 
         scene.add(gateGroup);
         gateObjects[gateCfg.id] = {
           cfg: gateCfg,
+          gateSign,
           group: gateGroup,
           archMesh,
           archMat,

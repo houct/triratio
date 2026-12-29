@@ -1,3 +1,4 @@
+import { shuffle } from '../../utils/shuffle.js';
 import { surveyTriangle } from '../../utils/lessonGeometry.js';
 
 // ==================== 第 18 關組件：暗夜燈塔探照燈 ＋ 巡航測繪車 ＋ 海圖群島（三角測量實景互動） ====================
@@ -21,3 +22,24 @@ const LV18_SURVEY_POOLS = {
 };
 
 export { LV18_SURVEY_POOLS };
+
+export function surveyReason(scene) {
+  switch (scene) {
+    case 'searchlight': return '已知塔高和俯角，用正切求水平距離。';
+    case 'jeep': return '先用等腰三角形求斜邊，再用正弦求塔高。';
+    case 'sea_sine': return '已知對邊 AB 和對角 C，用正弦定理。';
+    case 'sea_cos': return '已知 PA、PB 和夾角 P，用餘弦定理。';
+  }
+}
+
+export function drawSurvey(phase, bags) {
+  if (!bags[phase]?.length) {
+    const pool = LV18_SURVEY_POOLS[phase];
+    // 測距階段必須各出一道正弦與餘弦定理。
+    bags[phase] = phase === 2
+      ? shuffle(['sine', 'cos'].map(law => shuffle(pool.filter(q => q.law === law))[0]))
+      : shuffle(pool);
+  }
+  const q = bags[phase].shift();
+  return { ...q, phase, shuffledOpts: shuffle(q.opts), shuffledHypOpts: shuffle(q.hypOpts ?? []) };
+}

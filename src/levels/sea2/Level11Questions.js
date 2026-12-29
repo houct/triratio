@@ -1,3 +1,6 @@
+import { shuffle } from '../../utils/shuffle.js';
+import { coordinateRatio } from '../../data/ratios.js';
+
 // ==================== 第 11 關組件：正負傳送帶（分類滑卡） ====================
 const LV11_QUAD_INFO = {
   '1': { key: '1', roman: 'I', label: '第 I 象限', coord: '(+, +)', xyText: 'x > 0, y > 0', xPos: true, yPos: true, arrow: '↗ 右上' },
@@ -125,3 +128,90 @@ const buildLv11SignTip = (q) => {
 };
 
 export { LV11_DEF_SLOTS, LV11_P2_CONDS, LV11_P2_DOUBLE_PROD_POOL, LV11_P2_MIXED_POOL, LV11_P2_SINGLE_POOL, LV11_QUAD_GRID, LV11_QUAD_INFO, LV11_SIGN_POOL, buildLv11AngleTip, buildLv11SignTip };
+
+const buildSignPhase3 = (phase, usedIds, allowQ1) => {
+  const fns = shuffle(['sin', 'cos', 'tan']);
+  const pickOne = (fn, preferNeg, forbidQ1) => {
+    let cands = LV11_SIGN_POOL.filter(it => it.fn === fn && !usedIds.has(it.id));
+    if (forbidQ1) cands = cands.filter(it => it.quad !== '1');
+    if (preferNeg === true) {
+      const negs = cands.filter(it => it.isNegAngle);
+      if (negs.length > 0) cands = negs;
+    } else if (preferNeg === false) {
+      const pos = cands.filter(it => !it.isNegAngle);
+      if (pos.length > 0) cands = pos;
+    }
+    if (cands.length === 0) cands = LV11_SIGN_POOL.filter(it => it.fn === fn);
+    return shuffle(cands)[0];
+  };
+
+  // 決定哪一題用負角（至少 1 題負角，至多 2 題負角），以及是否出現 1 題 Q1（約 25% 機率）
+  const negIndex = Math.floor(Math.random() * 3);
+  const includeQ1 = allowQ1 && Math.random() < 0.25;
+  const q1Index = includeQ1 ? ((negIndex + 1 + Math.floor(Math.random() * 2)) % 3) : -1;
+
+  const picked = [];
+  const usedQuads = new Set();
+  fns.forEach((fn, idx) => {
+    let item;
+    if (idx === q1Index) {
+      const q1Cands = LV11_SIGN_POOL.filter(it => it.fn === fn && it.quad === '1' && !usedIds.has(it.id));
+      item = q1Cands[0] || pickOne(fn, false, true);
+    } else if (idx === negIndex) {
+      const negCands = LV11_SIGN_POOL.filter(it => it.fn === fn && it.isNegAngle && !usedIds.has(it.id) && !usedQuads.has(it.quad));
+      item = negCands.length > 0 ? shuffle(negCands)[0] : pickOne(fn, true, true);
+    } else {
+      const nonQ1 = LV11_SIGN_POOL.filter(it => it.fn === fn && it.quad !== '1' && !usedIds.has(it.id) && !usedQuads.has(it.quad));
+      item = nonQ1.length > 0 ? shuffle(nonQ1)[0] : pickOne(fn, null, true);
+    }
+    usedIds.add(item.id);
+    usedQuads.add(item.quad);
+    picked.push({ phase, ...item });
+  });
+  return picked;
+};
+
+// P2 方案 1：第 1 題雙單項 → 第 2 題單項×乘積 → 第 3 題雙乘積壓軸，且三題象限不重複
+const buildP2Phase3 = () => {
+  const usedAns = new Set();
+  // Tier 0 優先選非 Q1（Q1 僅保留 10% 機率）
+  const t0Pool = Math.random() < 0.1
+    ? LV11_P2_SINGLE_POOL
+    : LV11_P2_SINGLE_POOL.filter(it => it.ans !== '1');
+  const q1 = shuffle(t0Pool)[0];
+  usedAns.add(q1.ans);
+
+  const t1Cands = LV11_P2_MIXED_POOL.filter(it => !usedAns.has(it.ans));
+  const q2 = shuffle(t1Cands.length > 0 ? t1Cands : LV11_P2_MIXED_POOL)[0];
+  usedAns.add(q2.ans);
+
+  const t2Cands = LV11_P2_DOUBLE_PROD_POOL.filter(it => !usedAns.has(it.ans));
+  const q3 = shuffle(t2Cands.length > 0 ? t2Cands : LV11_P2_DOUBLE_PROD_POOL)[0];
+
+  return [q1, q2, q3];
+};
+
+// P1：單條件逆推 3 題（sin / cos / tan 各 1 題，保證正負皆出現；先選定義再選 2 象限）
+const buildP1Phase3 = () => {
+  const fns = shuffle(['sin', 'cos', 'tan']);
+  const signs = shuffle(['pos', 'neg', Math.random() < 0.5 ? 'pos' : 'neg']);
+  return fns.map((fn, idx) => {
+    const { numKey, denKey } = coordinateRatio(fn);
+    const key = `${fn}_${signs[idx]}`;
+    return {
+      id: `p1_${key}`,
+      phase: 1,
+      fn,
+      def: numKey + '/' + denKey,
+      cond: LV11_P2_CONDS[key]
+    };
+  });
+};
+
+export const buildFullRunQueue = () => {
+  const usedIds = new Set();
+  const p0 = buildSignPhase3(0, usedIds, true);
+  const p1 = buildP1Phase3();
+  const p2 = buildP2Phase3();
+  return [...p0, ...p1, ...p2];
+};

@@ -1,3 +1,4 @@
+import { checkProgress } from './progress.mjs';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { readFile } from 'node:fs/promises';
@@ -62,6 +63,7 @@ async function openGame({ touch = false, debug = false, noWebGL = false, request
       };
     });
   }
+  if (web && touch) await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto(url + (debug ? '?debug=1' : ''));
   if (fail === 'game') return page;
   await page.getByText('空白冒險日誌').first().waitFor();
@@ -153,6 +155,64 @@ async function checkTouchAndCredits() {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(await page.locator(card).innerText(),text);
   await page.getByLabel('剩餘愛心 3').waitFor();
+  // 取消拖曳要恢復角度，且下一次操作仍能生效。
+  await page.setViewportSize({width:390,height:844});
+  const touchMove = (type,x,y) => send(type,[{x,y,id:1}]);
+  const frame = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  for (const level of [7,10,15,16,17]) {
+    await play(level);
+    const knob = '[data-coach="' + (level === 7 ? 'lv7-dial' : level === 10 ? 'lv11-dial' : 'lv'+level+'-p0-knob') + '"]';
+    await page.locator(knob).waitFor();
+    await frame();
+    const [sx,sy] = await center(knob);
+    const [cx,cy] = await center('[data-board="main"] svg[viewBox]:first-of-type');
+    const drag = async end => {
+      await touchMove('touchStart',sx,sy);
+      await touchMove('touchMove',cx-55,cy-85);
+      await frame();
+      const [tx,ty] = await center(knob);
+      await send(end,[]);
+      await frame();
+      assert.ok(Math.hypot(tx-sx,ty-sy)>3, '第 '+level+' 關按住移動');
+    };
+    await drag('touchCancel');
+    const [ux,uy] = await center(knob);
+    assert.ok(Math.hypot(ux-sx,uy-sy)<2, '第 '+level+' 關取消恢復角度');
+    await page.getByLabel('剩餘愛心 3').waitFor();
+    if (level === 7 || level === 10) {
+      await page.getByLabel('增加 5 度').tap();
+      await frame();
+      const [ax,ay] = await center(knob);
+      assert.ok(Math.hypot(ax-ux,ay-uy)>2, '第 ' + level + ' 關微調 ' + [ux,uy,ax,ay].join(',') + ' ' + (await page.locator('body').innerText()).slice(-240));
+    } else await drag('touchEnd');
+  }
+  // 由畫面任務獨立換算，實際操作十字鍵與數值輪，等待動畫完成。
+  await page.setViewportSize({width:390,height:844});
+  await play(14);
+  const prompt = page.locator('[data-coach="lv14-prompt"]');
+  const [,radius,degree] = (await prompt.innerText()).match(/\[(\d+),\s*(\d+)°\]/);
+  const rad = +degree * Math.PI / 180;
+  const controls = page.locator('[data-coach="lv14-controls"]');
+  await page.setViewportSize({width:320,height:568});
+  await frame();
+  assert.ok(await controls.locator('[data-value-drum] > button').evaluateAll(items =>
+    items.length===4 && items.every(el => el.getBoundingClientRect().height>=30)), '第 14 關微調鍵高度');
+  await page.setViewportSize({width:390,height:844});
+  await frame();
+  const wheels = controls.getByTitle('上下拖曳、滾輪或點擊快選');
+  for (const [i,v] of [radius * Math.cos(rad),radius * Math.sin(rad)].entries()) {
+    const mag = ['1','√2','√3','2','2√3'].find(m => {
+      const [a,b] = m.split('√');
+      return Math.abs(Number(a||1)*Math.sqrt(Number(b||1)) - Math.abs(v)) < 1e-6;
+    });
+    assert.ok(mag, '直角坐標可輸入');
+    await page.getByLabel((i ? 'Y' : 'X') + (v<0 ? ' 負方向' : ' 正方向')).tap();
+    await wheels.nth(i).tap();
+    await controls.getByLabel('設定距離 ' + mag, {exact:true}).tap();
+  }
+  await controls.getByText('起飛',{exact:true}).tap();
+  await controls.getByText('已對接',{exact:true}).waitFor({timeout:web?2500:12000});
+  await page.getByLabel('剩餘愛心 3').waitFor();
   await debug();
   await page.getByText('P2',{exact:true}).dispatchEvent('click');
   await play(13,2);
@@ -166,7 +226,7 @@ async function checkTouchAndCredits() {
     });
   });
   await page.close();
-  console.log('小螢幕觸控、取消拖曳、微調、星點、鍵盤與致謝通過');
+  console.log('小螢幕觸控、取消拖曳、微調、星點、對接、鍵盤與致謝通過');
 }
 
 async function checkWideLayout() {
@@ -404,12 +464,17 @@ async function checkFailedDownload() {
 }
 
 try {
-  if (process.argv.includes('--layout')) {
+  if (process.argv.includes('--progress')) {
+    await checkProgress(browser);
+  } else if (process.argv.includes('--touch')) {
+    await checkTouchAndCredits();
+  } else if (process.argv.includes('--layout')) {
     await checkWideLayout();
   } else if (process.argv.includes('--finale')) {
     await checkFinale(true);
   } else {
     if (web) await checkAudio(browser);
+    else await checkProgress(browser);
     await checkMap();
     await checkSimpleMap();
     await checkPreferences();

@@ -209,3 +209,7 @@ const generateLevel13Question = (phase, bagState = null) => {
 };
 
 export { LV13_QUAD_LAYOUT, LV13_QUAD_ROMAN, LV13_QUAD_SIGN_HINT, generateLevel13Question, lv13SameSet };
+
+export function canUnlock(q, magnitude, first, second) {
+  return magnitude === q.absTargetStr && lv13SameSet(first, q.cond1Quads) && lv13SameSet(second, q.cond2Quads);
+}

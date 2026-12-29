@@ -1,3 +1,12 @@
+export function cosineTask(mode) {
+  const side = mode === 'side';
+  return {
+    goal: side ? '求邊長 x' : '反求 cos θ',
+    setup: side ? '點選兩條鄰邊和夾角，順序不限。' : '點選兩條鄰邊和 θ 的對邊，對邊放在減號後。',
+    finish: side ? '代入夾角的餘弦值，算出 x² 再開根號求邊長 x。' : '用分子除以分母，注意正負號，選出 cos θ。'
+  };
+}
+
 import { fromSides } from '../../utils/lessonGeometry.js';
 
 // ==================== 第 17 關組件：餘弦定理公式填空（直覺幾何點選代入 ＋ P2 輕量心算） ====================

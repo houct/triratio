@@ -1,3 +1,4 @@
+import { ratioDefMap } from '../../data/ratios.js';
 import { centerTriangleBoundingBox, computeOutwardMidPt } from '../../utils/geometry.js';
 import { shuffle } from '../../utils/shuffle.js';
 
@@ -15,11 +16,6 @@ const generateLevel3Question = (phase, prevKey = '') => {
     { adj: 24, opp: 7, hyp: 25 }, { adj: 7, opp: 24, hyp: 25 }
   ];
   const funcList = ['sin', 'cos', 'tan'];
-  const ratioDefMap = {
-    sin: { num: 'opp', den: 'hyp' },
-    cos: { num: 'adj', den: 'hyp' },
-    tan: { num: 'opp', den: 'adj' }
-  };
 
   let triple, k, targetFunc, knownId, targetId, targetIsP1, questionKey;
   for (let attempt = 0; attempt < 10; attempt++) {

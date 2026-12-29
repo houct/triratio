@@ -1,3 +1,4 @@
+import { playFirewallLock, playKeypadSlide, playToggleTone, playHatchOpen, playWireSnip, playChipLatch } from './Level13Sounds.js';
 import { usePointerGesture } from '../../core/usePointerGesture.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
@@ -10,7 +11,7 @@ import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
 import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
-import { LV13_QUAD_LAYOUT, LV13_QUAD_ROMAN, LV13_QUAD_SIGN_HINT, generateLevel13Question, lv13SameSet } from './Level13Questions.js';
+import { LV13_QUAD_LAYOUT, LV13_QUAD_ROMAN, LV13_QUAD_SIGN_HINT, generateLevel13Question, canUnlock } from './Level13Questions.js';
 
 const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
   const { isRelaxMode } = React.useContext(GameModeContext);
@@ -18,7 +19,7 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const maxLives = 3;
   const healTarget = 3;
   const {
-    gameState, progress, lives, healStreak, correctCount, wrongCount, elapsedSec,
+    gameState, progress, lives, healStreak, correctCount, correctedCount, wrongCount, elapsedSec,
     earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, currentStars, onUpdateStars });
@@ -70,158 +71,6 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     if (armingTimerRef.current) clearTimeout(armingTimerRef.current);
     if (keypadTimerRef.current) clearTimeout(keypadTimerRef.current);
   }, []);
-
-  const playFirewallLock = () => {
-    if (!audio.sfxEnabled || audio.classroomMode) return;
-    if (audio?.ctx && audio.ctx.state === 'running') {
-      try {
-        const ctx = audio.ctx;
-        const now = ctx.currentTime;
-        // 低頻滑門合攏氣壓聲
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(140, now);
-        osc.frequency.exponentialRampToValueAtTime(58, now + 0.16);
-        g.gain.setValueAtTime(0.085, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
-        osc.connect(g); g.connect(audio.getSfxDest());
-        osc.start(now); osc.stop(now + 0.18);
-        // 末尾重金屬落鎖「咔嗒」
-        const clickOsc = ctx.createOscillator();
-        const clickG = ctx.createGain();
-        clickOsc.type = 'square';
-        clickOsc.frequency.setValueAtTime(520, now + 0.15);
-        clickOsc.frequency.exponentialRampToValueAtTime(190, now + 0.2);
-        clickG.gain.setValueAtTime(0.06, now + 0.15);
-        clickG.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-        clickOsc.connect(clickG); clickG.connect(audio.getSfxDest());
-        clickOsc.start(now + 0.15); clickOsc.stop(now + 0.22);
-      } catch (_) {}
-    }
-  };
-
-  const playKeypadSlide = (retract = false) => {
-    if (!audio.sfxEnabled || audio.classroomMode) return;
-    if (audio?.ctx && audio.ctx.state === 'running') {
-      try {
-        const ctx = audio.ctx;
-        const now = ctx.currentTime;
-        // 滑蓋滑軌高通白噪音「唰」
-        const bufLen = Math.floor(ctx.sampleRate * 0.12);
-        const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < bufLen; i++) {
-          const env = Math.sin((i / bufLen) * Math.PI);
-          data[i] = (Math.random() * 2 - 1) * env * 0.65;
-        }
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(retract ? 2400 : 1500, now);
-        filter.frequency.exponentialRampToValueAtTime(retract ? 1200 : 2800, now + 0.12);
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.095, now);
-        src.connect(filter); filter.connect(g); g.connect(audio.getSfxDest());
-        src.start(now);
-        // 滑蓋到位彈簧「喀」
-        const snap = ctx.createOscillator();
-        const snapG = ctx.createGain();
-        snap.type = 'sine';
-        snap.frequency.setValueAtTime(retract ? 620 : 900, now + 0.12);
-        snap.frequency.exponentialRampToValueAtTime(retract ? 360 : 540, now + 0.165);
-        snapG.gain.setValueAtTime(0.075, now + 0.12);
-        snapG.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
-        snap.connect(snapG); snapG.connect(audio.getSfxDest());
-        snap.start(now + 0.12); snap.stop(now + 0.175);
-      } catch (_) {}
-    }
-  };
-
-  const playToggleTone = (isTurningOn) => {
-    audio.play(isTurningOn ? 640 : 370, 'triangle', 0.065, 0.065);
-  };
-
-  const playHatchOpen = () => {
-    if (!audio.sfxEnabled || audio.classroomMode) return;
-    if (audio?.ctx) {
-      try {
-        const ctx = audio.ctx;
-        if (ctx.state === 'suspended') ctx.resume();
-        const now = ctx.currentTime;
-        // 1. 雙短高音解鎖「嗶嗶」
-        [0, 0.085].forEach((offset, i) => {
-          const osc = ctx.createOscillator();
-          const g = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(i === 0 ? 880 : 1175, now + offset);
-          g.gain.setValueAtTime(0.11, now + offset);
-          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.08);
-          osc.connect(g); g.connect(audio.getSfxDest());
-          osc.start(now + offset); osc.stop(now + offset + 0.085);
-        });
-        // 2. 電影級高壓氣閘洩壓「嘶——」氣流白噪音（0.36s 對齊氣閘門滑開瞬間）
-        const hissLen = Math.floor(ctx.sampleRate * 0.48);
-        const hissBuf = ctx.createBuffer(1, hissLen, ctx.sampleRate);
-        const hissData = hissBuf.getChannelData(0);
-        for (let i = 0; i < hissLen; i++) {
-          const t = i / hissLen;
-          hissData[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 1.5);
-        }
-        const hissSrc = ctx.createBufferSource();
-        hissSrc.buffer = hissBuf;
-        const hissFilter = ctx.createBiquadFilter();
-        hissFilter.type = 'bandpass';
-        hissFilter.frequency.setValueAtTime(3200, now + 0.36);
-        hissFilter.frequency.exponentialRampToValueAtTime(1100, now + 0.84);
-        hissFilter.Q.value = 1.2;
-        const hissGain = ctx.createGain();
-        hissGain.gain.setValueAtTime(0.18, now + 0.36);
-        hissGain.gain.exponentialRampToValueAtTime(0.001, now + 0.84);
-        hissSrc.connect(hissFilter); hissFilter.connect(hissGain); hissGain.connect(audio.getSfxDest());
-        hissSrc.start(now + 0.36);
-        // 3. 低頻重金屬滑軌慣性滑開聲（0.38s 對齊重門滑動）
-        const slideOsc = ctx.createOscillator();
-        const slideGain = ctx.createGain();
-        slideOsc.type = 'sawtooth';
-        slideOsc.frequency.setValueAtTime(135, now + 0.38);
-        slideOsc.frequency.exponentialRampToValueAtTime(56, now + 0.96);
-        slideGain.gain.setValueAtTime(0.06, now + 0.38);
-        slideGain.gain.exponentialRampToValueAtTime(0.001, now + 0.98);
-        slideOsc.connect(slideGain); slideGain.connect(audio.getSfxDest());
-        slideOsc.start(now + 0.38); slideOsc.stop(now + 1.0);
-        return;
-      } catch (_) {}
-    }
-    audio.sfxBonus();
-  };
-
-  const playWireSnip = () => {
-    if (!audio.sfxEnabled) return;
-    if (audio?.ctx) {
-      try {
-        const ctx = audio.ctx;
-        if (ctx.state === 'suspended') ctx.resume();
-        const now = ctx.currentTime;
-        const bufLen = Math.floor(ctx.sampleRate * 0.065);
-        const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < bufLen; i++) {
-          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.25));
-        }
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'highpass';
-        filter.frequency.value = 1800;
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.24, now);
-        src.connect(filter); filter.connect(g); g.connect(audio.getSfxDest());
-        src.start(now);
-      } catch (_) {}
-    }
-  };
 
   const handleConfirmSkip = () => {
     if (!pendingNextRef.current) return;
@@ -295,10 +144,7 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   // 三區皆對瞬間自動觸發「兩段式電影氣閘開門」（零扣心、按錯不提示）
   const checkAutoUnlock = (nextAbs, nextC1, nextC2) => {
     if (!question || bombStage !== 'locked') return;
-    const absOk = nextAbs === question.absTargetStr;
-    const c1Ok = lv13SameSet(nextC1, question.cond1Quads);
-    const c2Ok = lv13SameSet(nextC2, question.cond2Quads);
-    if (absOk && c1Ok && c2Ok) {
+    if (canUnlock(question, nextAbs, nextC1, nextC2)) {
       if (armingTimerRef.current) {
         clearTimeout(armingTimerRef.current);
         armingTimerRef.current = null;
@@ -351,26 +197,6 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     checkAutoUnlock(selAbs, selCond1, nextC2);
   };
 
-  const playChipLatch = () => {
-    if (!audio.sfxEnabled) return;
-    if (audio?.ctx && audio.ctx.state === 'running') {
-      try {
-        const ctx = audio.ctx;
-        const now = ctx.currentTime;
-        // 晶片橫飛至插槽並於 0.36s 垂直重壓「咔噠！」鎖扣聲
-        const snapOsc = ctx.createOscillator();
-        const snapG = ctx.createGain();
-        snapOsc.type = 'square';
-        snapOsc.frequency.setValueAtTime(680, now + 0.36);
-        snapOsc.frequency.exponentialRampToValueAtTime(180, now + 0.42);
-        snapG.gain.setValueAtTime(0.09, now + 0.36);
-        snapG.gain.exponentialRampToValueAtTime(0.001, now + 0.43);
-        snapOsc.connect(snapG); snapG.connect(audio.getSfxDest());
-        snapOsc.start(now + 0.36); snapOsc.stop(now + 0.44);
-      } catch (_) {}
-    }
-  };
-
   const handleCutWire = (wire) => {
     if (gameState !== 'playing' || !question || bombStage !== 'wires' || (!isRelaxMode && lives <= 0)) return;
     if (showGuide) dismissGuide();
@@ -394,7 +220,7 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
         tone: 'success',
         canSkip: true,
         skipLabel: completed ? '輕點查看結算 ▸' : '輕點繼續 ▸',
-        text: `UNLOCKED！${LV13_QUAD_SIGN_HINT[question.quad]} → ${question.targetFunc} θ = ${question.signedAnsStr}`,
+        text: `兩條件的交集在${LV13_QUAD_SIGN_HINT[question.quad]} → ${question.targetFunc} θ = ${question.signedAnsStr}`,
         id: Date.now()
       });
       const goNext = () => {
@@ -1105,7 +931,7 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}
-          correctCount={correctCount}
+          correctCount={correctCount} correctedCount={correctedCount}
           wrongCount={wrongCount}
           lives={lives}
           progress={progress}

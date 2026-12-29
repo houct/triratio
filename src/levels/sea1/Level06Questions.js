@@ -1,3 +1,4 @@
+import { triangleRatio } from '../../data/ratios.js';
 import { formatRatioChain } from '../../components/MathText.jsx';
 import { centerTriangleBoundingBox, computeOutwardMidPt } from '../../utils/geometry.js';
 import { shuffle } from '../../utils/shuffle.js';
@@ -53,26 +54,9 @@ const generateLevel6TripleQuestion = (phase, prevKey = '', bagState = null) => {
   const targetFunc = rem[0];
   const key = `${t.opp}_${t.adj}_${t.hyp}_${givenFunc}`;
 
-  const ratioStr = (f) =>
-    f === 'sin' ? `${t.opp}/${t.hyp}` :
-    f === 'cos' ? `${t.adj}/${t.hyp}` :
-    `${t.opp}/${t.adj}`;
-
-  const givenVal = ratioStr(givenFunc);
-  const targetSpecs = ['sin', 'cos', 'tan']
-    .filter(f => f !== givenFunc)
-    .map((f) => {
-      const val = ratioStr(f);
-      const [num, den] = val.split('/').map(Number);
-      return {
-        func: f,
-        val,
-        num,
-        den,
-        numRole: f === 'sin' ? 'opp' : f === 'cos' ? 'adj' : 'opp',
-        denRole: f === 'sin' ? 'hyp' : f === 'cos' ? 'hyp' : 'adj'
-      };
-    });
+  const given = triangleRatio(givenFunc, t);
+  const givenVal = given.val;
+  const targetSpecs = rem.map(func => triangleRatio(func, t));
   const ansVal = targetSpecs[0].val;
   const [ansNum, ansDen] = [targetSpecs[0].num, targetSpecs[0].den];
 
@@ -86,22 +70,11 @@ const generateLevel6TripleQuestion = (phase, prevKey = '', bagState = null) => {
     { x: w * flip, y: -h }
   );
   const centroid = { x: (P1.x + P2.x + P3.x) / 3, y: (P1.y + P2.y + P3.y) / 3 };
-  const missingRole = givenFunc === 'sin' ? 'adj' : givenFunc === 'cos' ? 'opp' : 'hyp';
-
-  const knownTokens = givenFunc === 'sin'
-    ? [
-        { key: 'num', val: t.opp, targetRole: 'opp', label: '分子' },
-        { key: 'den', val: t.hyp, targetRole: 'hyp', label: '分母' }
-      ]
-    : givenFunc === 'cos'
-    ? [
-        { key: 'num', val: t.adj, targetRole: 'adj', label: '分子' },
-        { key: 'den', val: t.hyp, targetRole: 'hyp', label: '分母' }
-      ]
-    : [
-        { key: 'num', val: t.opp, targetRole: 'opp', label: '分子' },
-        { key: 'den', val: t.adj, targetRole: 'adj', label: '分母' }
-      ];
+  const missingRole = ['opp', 'adj', 'hyp'].find(role => role !== given.numRole && role !== given.denRole);
+  const knownTokens = [
+    { key: 'num', val: given.num, targetRole: given.numRole, label: '分子' },
+    { key: 'den', val: given.den, targetRole: given.denRole, label: '分母' }
+  ];
 
   const pythHint = missingRole === 'hyp'
     ? `√(${t.opp}²+${t.adj}²)`

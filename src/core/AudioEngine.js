@@ -90,6 +90,24 @@ const patterns = [
 ];
 const mapTrack = typeof __MAP_TRACK__ === 'string' ? __MAP_TRACK__ : '';
 
+// 離開飛行畫面時讓持續音在 30 ms 內淡出，避免硬切爆音。短提示音維持原排程。
+function motorRelease(ctx, endTime, gains, sources) {
+  return () => {
+    const t = ctx.currentTime;
+    if (ctx.state === 'closed' || t >= endTime) return;
+    for (const { gain } of gains) {
+      if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(t);
+      else {
+        const current = gain.value;
+        gain.cancelScheduledValues(t);
+        gain.setValueAtTime(current, t);
+      }
+      gain.linearRampToValueAtTime(0, t + 0.03);
+    }
+    sources.forEach(node => node.stop(Math.min(t + 0.04, endTime)));
+  };
+}
+
 class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -1277,6 +1295,7 @@ class AudioEngine {
       og.gain.exponentialRampToValueAtTime(0.001, t + dur);
       osc.connect(og); og.connect(this.getSfxDest());
       osc.start(t); osc.stop(t + dur + 0.02);
+      return motorRelease(this.ctx, t + dur + 0.02, [ng, og], [noise, osc]);
     } catch (e) {}
   }
 
@@ -1305,6 +1324,7 @@ class AudioEngine {
       osc.connect(g); g.connect(this.getSfxDest());
       osc.start(t); lfo.start(t);
       osc.stop(t + dur + 0.02); lfo.stop(t + dur + 0.02);
+      return motorRelease(this.ctx, t + dur + 0.02, [g], [osc, lfo]);
     } catch (e) {}
   }
 

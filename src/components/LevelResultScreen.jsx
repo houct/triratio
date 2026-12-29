@@ -3,7 +3,7 @@ import { audio } from '../core/AudioEngine.js';
 import { GameModeContext } from '../core/GameContext.js';
 import { StarBadge } from './Feedback.jsx';
 
-const ResultStarsShowcase = ({ earnedStars = 0 }) => {
+const ResultStarsShowcase = ({ earnedStars = 0, perfect = true }) => {
   const [litCount, setLitCount] = useState(0);
   useEffect(() => {
     setLitCount(0);
@@ -26,7 +26,7 @@ const ResultStarsShowcase = ({ earnedStars = 0 }) => {
   ];
 
   return (
-    <div className={`relative flex flex-col items-center justify-center rounded-2xl py-2.5 px-4 mb-3 border ${
+    <div className={`result-stars relative flex flex-col items-center justify-center rounded-2xl py-2.5 px-4 mb-3 border ${
       earnedStars >= 3
         ? 'bg-gradient-to-b from-amber-50 via-yellow-50/70 to-white border-amber-300/80 shadow-inner'
         : earnedStars >= 1
@@ -39,7 +39,7 @@ const ResultStarsShowcase = ({ earnedStars = 0 }) => {
             ? 'bg-gradient-to-r from-amber-400 to-yellow-300 text-amber-950 border-amber-500'
             : 'bg-amber-100 text-amber-800 border-amber-300'
         }`}>
-          {earnedStars >= 3 ? '★ PERFECT CLEAR! ★' : 'STAGE CLEAR!'}
+          {earnedStars >= 3 ? (perfect ? '★ PERFECT CLEAR! ★' : '★ THREE STARS! ★') : 'STAGE CLEAR!'}
         </div>
       )}
       <div className="flex items-end justify-center gap-3 py-1">
@@ -68,6 +68,7 @@ const LevelResultScreen = ({
   earnedStars = 0,
   maxCombo = 0,
   correctCount = 0,
+  correctedCount = 0,
   wrongCount = 0,
   maxTime = 60,
   isDojo = false,
@@ -89,13 +90,14 @@ const LevelResultScreen = ({
   const relaxActive = isRelaxMode && !isDojo;
   const isLivesMode = lives !== undefined;
   const bonusScore = isLivesMode ? (lifeBonus + speedBonus) : Math.max(0, score - baseScore);
+  const firstTry = correctCount - correctedCount;
   const totalAttempts = correctCount + wrongCount;
   const accuracy = totalAttempts > 0 ? Math.round((correctCount / totalAttempts) * 100) : 0;
   const avgSec = correctCount > 0 ? (maxTime / correctCount).toFixed(1) : '--';
   const nextLevelObj = !isDojo && earnedStars >= 1 && getNextLevelForResult ? getNextLevelForResult(earnedStars) : null;
 
   const renderActionButtons = () => (
-    <div className="w-full space-y-2 mt-auto pt-2">
+    <div className="result-actions w-full space-y-2 mt-auto pt-2">
       {!isDojo && earnedStars >= 1 ? (
         nextLevelObj ? (
           <>
@@ -130,27 +132,28 @@ const LevelResultScreen = ({
   );
 
   if (isLivesMode) {
+    const perfect = correctedCount === 0 && wrongCount === 0;
     const outOfLives = !relaxActive && lives <= 0;
     return (
-      <div className="flex-1 my-3 bg-white/95 rounded-3xl border-4 border-indigo-950 p-4 shadow-2xl flex flex-col justify-between items-center text-center animate-jelly overflow-y-auto no-scrollbar">
+      <div className="trial-result flex-1 my-3 bg-white/95 rounded-3xl border-4 border-indigo-950 p-4 shadow-2xl flex flex-col justify-between items-center text-center animate-jelly overflow-y-auto no-scrollbar">
         <div className="w-full">
           <div className={`text-xs font-black uppercase tracking-widest mb-1 ${outOfLives ? 'text-rose-600' : accentClass}`}>
             {relaxActive
               ? (earnedStars >= 3 ? '★ 達成三星畢業！' : '🌱 休閒練習結束')
               : outOfLives
               ? (earnedStars >= 1 ? '💔 餘命耗盡（保留星等）' : '💔 餘命耗盡，再接再厲')
-              : '👑 達成三星完美通關！'}
+              : perfect ? '👑 達成三星完美通關！' : '👑 三星通關，完成全部訂正！'}
           </div>
           <h3 className="text-2xl font-black text-indigo-950 mb-2">{relaxActive ? '休閒練習結算' : '試煉結算'}</h3>
 
-          <ResultStarsShowcase earnedStars={earnedStars} />
+          <ResultStarsShowcase earnedStars={earnedStars} perfect={perfect} />
 
-          <div className="bg-slate-100 rounded-2xl p-3 border-2 border-slate-200 w-full mb-2.5">
-            <div className="text-[11px] text-slate-500 font-bold">榮譽榜總分（星等僅看答對{unitLabel}數）</div>
+          <div className="result-score bg-slate-100 rounded-2xl p-3 border-2 border-slate-200 w-full mb-2.5">
+            <div className="text-[11px] text-slate-500 font-bold">榮譽榜總分（星等依完成進度計算）</div>
             <div className="text-4xl font-black font-mono text-indigo-950 leading-tight">{score}</div>
             <div className="flex items-center justify-center gap-1.5 mt-1.5 flex-wrap">
               <span className="text-[10px] font-black bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-lg font-mono">
-                答對 {baseScore}
+                完成 {baseScore}
               </span>
               {lifeBonus > 0 && (
                 <span className="text-[10px] font-black bg-rose-100 border border-rose-300 text-rose-800 px-2 py-0.5 rounded-lg font-mono">
@@ -170,7 +173,9 @@ const LevelResultScreen = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 w-full text-left mb-3">
+        </div>
+        <div className="flex flex-col w-full flex-1">
+          <div className="result-facts grid grid-cols-3 gap-2 w-full text-left mb-3">
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 text-center">
               <div className="text-[10px] font-black text-emerald-700">完成進度</div>
               <div className="text-sm font-black font-mono text-emerald-950 mt-0.5">{progress}/{targetTotal}{unitLabel}</div>
@@ -190,10 +195,23 @@ const LevelResultScreen = ({
               <div className="text-sm font-black font-mono text-sky-950 mt-0.5">{elapsedSec.toFixed(1)}s</div>
             </div>
           </div>
-          <div className="text-[11px] font-bold text-slate-500">正確率 {accuracy}%（{correctCount} 對 / {wrongCount} 錯）</div>
+          <section aria-label="本次作答紀錄" className="w-full mb-1.5 rounded-xl bg-slate-50 px-2.5 py-2 border border-slate-200">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+              <span>本次完成 {correctCount} {unitLabel}</span>
+              <span>{correctCount ? '首次答對率 ' + Math.round(firstTry / correctCount * 100) + '%' : '尚未完成'}</span>
+            </div>
+            <div className="flex h-1.5 my-1.5 rounded-full bg-slate-200 overflow-hidden" aria-hidden="true">
+              <div className="bg-emerald-500" style={{width: (100 * firstTry / (correctCount || 1)) + '%'}} />
+              <div className="bg-amber-400" style={{width: (100 * correctedCount / (correctCount || 1)) + '%'}} />
+            </div>
+            <div className="flex justify-between gap-1 text-xs font-bold">
+              <span className="text-emerald-800">首次答對 {firstTry} {unitLabel}</span>
+              <span className="text-amber-800">訂正完成 {correctedCount} {unitLabel}</span>
+            </div>
+            {outOfLives && <p className="text-[11px] text-slate-600 mt-1">只統計已完成的{unitLabel === '波' ? '波次' : '題目'}。</p>}
+          </section>
+          {renderActionButtons()}
         </div>
-
-        {renderActionButtons()}
       </div>
     );
   }

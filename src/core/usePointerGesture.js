@@ -39,3 +39,25 @@ export function usePointerGesture() {
     return true;
   };
 }
+
+// 幾何探索只改變畫板位置。取消回復原角，鎖定鍵才送出答案。
+export function useGeometryDrag() {
+  const begin = usePointerGesture();
+  const active = useRef(false);
+  function start(event, update, restore) {
+    const move = e => {
+      if (e.cancelable) e.preventDefault();
+      update(e.clientX, e.clientY);
+    };
+    if (!begin(event, {
+      move,
+      commit(e) { active.current = false; move(e); },
+      cancel() { active.current = false; restore(); }
+    })) return false;
+    active.current = true;
+    event.stopPropagation();
+    move(event);
+    return true;
+  }
+  return { start, active };
+}

@@ -1402,7 +1402,7 @@ const createBuildings = (scene) => {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     if (/^\d+$/.test(mainText)) {
-      ctx.fillStyle = 'rgba(8,15,36,0.62)';
+      ctx.fillStyle = 'rgba(8,15,36,0.9)';
       ctx.strokeStyle = '#b3cfee';
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -1528,6 +1528,8 @@ const createBuildings = (scene) => {
         plaqueMat
       );
       plaqueMesh.position.set(0, isFinalBoss ? -0.84 : -0.58, apothem + 0.03);
+      // 在半透明光橋之後畫關號。只有銘牌輪廓內的橋光變淡，仍由實體地形遮擋。
+      if (!isFinalBoss) plaqueMesh.renderOrder = 1;
       group.add(plaqueMesh);
     }
 

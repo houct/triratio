@@ -104,3 +104,36 @@ const generateLevel14Question = (curProg, bagState = null) => {
 };
 
 export { LV14_SPECIAL_DEGS, LV14_THROTTLE_STEPS, generateLevel14Question, lv14FormatSignedMag, lv14ParseVal };
+
+// 保留原題的根號表示，另外計算動畫終點與錯因。
+export function judgeDrone(q, xStr, yStr) {
+  const tx = lv14ParseVal(xStr), ty = lv14ParseVal(yStr);
+  let reason = null;
+  if (xStr !== q.xStr || yStr !== q.yStr) {
+    if (xStr === q.yStr && yStr === q.xStr) {
+      reason = 'x 與 y 顛倒囉！水平是 r·cos θ、鉛直是 r·sin θ。';
+    } else if (tx === q.nx && ty === -q.ny) {
+      reason = 'y 的正負號相反了！用十字鍵切換上、下方向。';
+    } else if (tx === -q.nx && ty === q.ny) {
+      reason = 'x 的正負號相反了！用十字鍵切換左、右方向。';
+    } else {
+      reason = '無人機飛到 (' + xStr + ', ' + yStr + ')。用 r·cos θ 檢查 x，r·sin θ 檢查 y。';
+    }
+  }
+  return { tx, ty, reason };
+}
+
+export function judgePolarAim(q, deg, r) {
+  const okDeg = (deg - q.deg) % 360 === 0;
+  const okR = r === q.r;
+  const rad = deg * Math.PI / 180;
+  let reason = null;
+  if (okDeg && !okR) {
+    reason = '方向正確，射程' + (r > q.r ? '太遠' : '不足') + '。用 r = √(x² + y²) 算距離。';
+  } else if (okR && !okDeg) {
+    reason = '射程正確，請依坐標正負判斷目標在第幾象限或哪一條軸上。';
+  } else if (!okDeg) {
+    reason = '先由 (x, y) 算距離 r，再依象限或坐標軸確認方向角 θ。';
+  }
+  return { tx: r * Math.cos(rad), ty: r * Math.sin(rad), reason };
+}

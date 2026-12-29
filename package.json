@@ -5,7 +5,8 @@
     "build": "node scripts/build.mjs",
     "preview": "npm run build && node scripts/preview.mjs",
     "test:finale": "node scripts/build.mjs --check && node scripts/smoke.mjs --web --finale",
-    "test": "node scripts/geometry.mjs && node scripts/build.mjs --check && node scripts/smoke.mjs && node scripts/smoke.mjs --web"
+    "test:lessons": "node scripts/lessons.mjs && node scripts/geometry.mjs",
+    "test": "npm run test:lessons && node scripts/build.mjs --check && node scripts/smoke.mjs && node scripts/smoke.mjs --web"
   },
   "devDependencies": {
     "esbuild": "0.25.12",

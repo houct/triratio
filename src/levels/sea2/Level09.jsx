@@ -20,7 +20,7 @@ const Level09 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
   const maxLives = 3;
   const healTarget = 3;
   const {
-    gameState, progress, lives, healStreak, correctCount, wrongCount, elapsedSec,
+    gameState, progress, lives, healStreak, correctCount, correctedCount, wrongCount, elapsedSec,
     earnedStars, baseScore, lifeBonus, accuracyBonus, speedBonus, finalScore,
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, currentStars, onUpdateStars });
@@ -399,7 +399,7 @@ const Level09 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
   };
 
   // 第 2 步（ratio）：純點擊圖上 x / y / r 標籤填入分子／分母框
-  const handleTagPointerDown = (e, key) => {
+  const handleTagClick = (e, key) => {
     if (gameState !== 'playing' || !question || stage !== 'ratio' || isLockedSuccess || (!isRelaxMode && lives <= 0)) return;
     e.stopPropagation();
     audio.init();
@@ -673,7 +673,7 @@ const Level09 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                       x1={GRID_ORIGIN} y1={GRID_ORIGIN} x2={svgP.x} y2={svgP.y}
                       stroke={isSuccessKey('r') ? '#10b981' : '#f59e0b'} strokeWidth={isSuccessKey('r') ? '8.5' : '7.5'} strokeLinecap="round"
                       className={`animate-lv10-ray ${stage === 'ratio' ? 'cursor-grab active:cursor-grabbing' : ''}`}
-                      onPointerDown={(e) => handleTagPointerDown(e, 'r')}
+                      onClick={(e) => handleTagClick(e, 'r')}
                     />
 
                     {/* r 標籤（pickR 階段變身為虛線吸附定點；ratio 階段可點擊填入） */}
@@ -683,7 +683,7 @@ const Level09 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                       transform={`translate(${(GRID_ORIGIN + svgP.x) / 2}, ${(GRID_ORIGIN + svgP.y) / 2})`}
                       className={`animate-lv10-fade ${stage === 'ratio' ? 'cursor-pointer' : ''} ${rSnapFlash ? 'animate-pulse' : ''}`}
                       style={{ animationDelay: '160ms' }}
-                      onPointerDown={(e) => handleTagPointerDown(e, 'r')}
+                      onClick={(e) => handleTagClick(e, 'r')}
                     >
                       <rect x="-39" y="-27" width="78" height="54" fill="transparent" />
                       <rect
@@ -724,7 +724,7 @@ const Level09 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                       transform={`translate(${svgFootX.x}, ${GRID_ORIGIN + (activeCoord.y >= 0 ? 27 : -27)})`}
                       className={`animate-lv10-fade ${stage === 'ratio' ? 'cursor-pointer' : ''}`}
                       style={{ animationDelay: '200ms' }}
-                      onPointerDown={(e) => handleTagPointerDown(e, 'x')}
+                      onClick={(e) => handleTagClick(e, 'x')}
                     >
                       <rect x="-39" y="-27" width="78" height="54" fill="transparent" />
                       <rect x={isPureSym ? '-22' : '-36'} y="-16" width={isPureSym ? '44' : '72'} height="32" fill={isSuccessKey('x') ? '#10b981' : 'white'} stroke={isSuccessKey('x') ? '#059669' : '#2563eb'} strokeWidth={isSuccessKey('x') ? '3.5' : '2.5'} rx="10" />
@@ -736,7 +736,7 @@ const Level09 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                       transform={`translate(${GRID_ORIGIN + (activeCoord.x >= 0 ? -46 : 46)}, ${svgFootY.y})`}
                       className={`animate-lv10-fade ${stage === 'ratio' ? 'cursor-pointer' : ''}`}
                       style={{ animationDelay: '220ms' }}
-                      onPointerDown={(e) => handleTagPointerDown(e, 'y')}
+                      onClick={(e) => handleTagClick(e, 'y')}
                     >
                       <rect x="-39" y="-27" width="78" height="54" fill="transparent" />
                       <rect x={isPureSym ? '-22' : '-36'} y="-16" width={isPureSym ? '44' : '72'} height="32" fill={isSuccessKey('y') ? '#10b981' : 'white'} stroke={isSuccessKey('y') ? '#059669' : '#ef4444'} strokeWidth={isSuccessKey('y') ? '3.5' : '2.5'} rx="10" />
@@ -815,7 +815,7 @@ const Level09 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}
-          correctCount={correctCount}
+          correctCount={correctCount} correctedCount={correctedCount}
           wrongCount={wrongCount}
           lives={lives}
           progress={progress}
