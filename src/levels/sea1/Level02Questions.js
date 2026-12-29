@@ -16,7 +16,12 @@ const generateLevel2Question = (phase, prevKey = '', usedKeys = null) => {
     { adj: 15, opp: 8, hyp: 17 }, { adj: 8, opp: 15, hyp: 17 },
     { adj: 24, opp: 7, hyp: 25 }, { adj: 7, opp: 24, hyp: 25 }
   ];
-  const funcPool = ['sin', 'cos', 'tan'];
+  const funcs = ['sin', 'cos', 'tan'];
+  // 開場三題依已抽的函數去重，其後仍以完整題目防重。
+  const remaining = phase === 0 && usedKeys
+    ? funcs.filter(fn => !Array.from(usedKeys).some(key => key.endsWith('_' + fn)))
+    : funcs;
+  const funcPool = remaining.length ? remaining : funcs;
 
   let triple, targetIsP1, targetFunc, questionKey;
   for (let attempt = 0; attempt < 24; attempt++) {

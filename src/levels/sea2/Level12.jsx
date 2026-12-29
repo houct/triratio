@@ -7,7 +7,7 @@ import { TempleDrumWheel } from '../../components/TempleDrumWheel.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { LV12_REFS, LV12_SIGNS, buildLevel12Deck } from './Level12Questions.js';
 
 const Level12 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
@@ -61,6 +61,8 @@ const Level12 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setWrongLock(false);
     setConceptTip(null);
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isSolved));
 
   const startGame = () => {
     clearTimeout(confirmTimerRef.current);
@@ -536,6 +538,7 @@ const Level12 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={12} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

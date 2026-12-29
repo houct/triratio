@@ -10,7 +10,7 @@ import { SqrtText, formatRatioChain } from '../../components/MathText.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { generateLevel9Question } from './Level09Questions.js';
 
 // ==================== 第 9 關組件：坐標網格建築師 ====================
@@ -161,6 +161,8 @@ const Level09 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
     setConceptTip(null);
   };
 
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isAutoLocating || isLockedSuccess));
+
   const startGame = (order = pickOrder) => {
     setPickOrder(order);
     questionMissedRef.current = false;
@@ -201,7 +203,10 @@ const Level09 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
       tone: 'success',
       canSkip: true,
       skipLabel: completed ? '輕點查看結算 ▸' : '輕點繼續 ▸',
-      node: summaryPairs ? <SqrtText text={summaryPairs} className="font-serif font-black" /> : undefined,
+      node: summaryPairs ? <span>
+            {progress === 1 && <span className="block">沿 y 軸鏡射，x 變號，y、r 和 sin θ 不變。</span>}
+            <SqrtText text={summaryPairs} className="font-serif font-black" />
+          </span> : undefined,
       text: summaryPairs ? undefined : (completed ? '全關挑戰完成！' : '定義正確！'),
       id: Date.now()
     });
@@ -812,6 +817,7 @@ const Level09 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={9} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

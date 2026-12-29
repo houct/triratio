@@ -3,7 +3,13 @@ import { centerTriangleBoundingBox, computeOutwardMidPt } from '../../utils/geom
 import { shuffle } from '../../utils/shuffle.js';
 
 // ==================== 第 3 關隨機題目生成器：未知邊獵人（比例狙擊） ====================
-const generateLevel3Question = (phase, prevKey = '') => {
+export const createSidePair = () => ({
+  func: Math.random() < .5 ? 'sin' : 'cos',
+  k: Math.random() < .5 ? 2 : 3,
+  flip: Math.random() < .5 ? 1 : -1
+});
+
+const generateLevel3Question = (phase, prevKey = '', step = -1, pair = null) => {
   const triplePool = phase === 0 ? [
     { adj: 4, opp: 3, hyp: 5 }, { adj: 3, opp: 4, hyp: 5 }
   ] : phase === 1 ? [
@@ -18,11 +24,23 @@ const generateLevel3Question = (phase, prevKey = '') => {
   const funcList = ['sin', 'cos', 'tan'];
 
   let triple, k, targetFunc, knownId, targetId, targetIsP1, questionKey;
-  for (let attempt = 0; attempt < 10; attempt++) {
+  // 第 5、6 題共用一張底圖，先用比例求直角邊，再換到另一條邊。
+  const paired = step === 4 || step === 5;
+  if (paired) {
+    triple = { adj: 4, opp: 3, hyp: 5 };
+    k = pair?.k ?? 2;
+    targetFunc = pair?.func ?? 'sin';
+    targetIsP1 = true;
+    knownId = 'hyp';
+    const firstSide = ratioDefMap[targetFunc].num;
+    targetId = step === 4 ? firstSide : firstSide === 'opp' ? 'adj' : 'opp';
+    questionKey = 'pair_' + targetId;
+  }
+  for (let attempt = 0; !paired && attempt < 10; attempt++) {
     triple = triplePool[Math.floor(Math.random() * triplePool.length)];
     targetFunc = funcList[Math.floor(Math.random() * funcList.length)];
     const def = ratioDefMap[targetFunc];
-    if (phase < 2) {
+    if (phase < 2 || step === 6) {
       const swap = Math.random() > 0.5;
       knownId = swap ? def.den : def.num;
       targetId = swap ? def.num : def.den;
@@ -42,8 +60,8 @@ const generateLevel3Question = (phase, prevKey = '') => {
     if (questionKey !== prevKey) break;
   }
 
-  const flip = Math.random() > 0.5 ? 1 : -1;
-  const rotDeg = phase === 2 ? Math.floor(Math.random() * 360) : 0;
+  const flip = paired ? (pair?.flip ?? 1) : Math.random() > 0.5 ? 1 : -1;
+  const rotDeg = phase === 2 && !paired ? Math.floor(Math.random() * 360) : 0;
   const rotRad = (rotDeg * Math.PI) / 180;
   const scale = 355 / triple.hyp;
   const adjLen = triple.adj * scale;
@@ -154,13 +172,17 @@ const generateLevel3Question = (phase, prevKey = '') => {
     y: targetPt.y + (uT_Right.y + uT_Other.y) * 0.5 * (arcRad + 24)
   };
 
-  const angleName = ['θ', 'α', 'β'][Math.floor(Math.random() * 3)];
+  const angleName = paired ? 'θ' : ['θ', 'α', 'β'][Math.floor(Math.random() * 3)];
   const labels = [{ text: angleName, x: bisect.x, y: bisect.y + 6, color: '#b45309', isAngle: true }];
 
-  const ratioSorted = [baseMap.opp, baseMap.adj, baseMap.hyp].sort((a, b) => a - b).join(':');
-  const tipText = k > 1
-    ? `比例 ${ratioSorted}（放大 ${k} 倍），已知 ${knownVal} → 目標 ? = ${targetVal}`
-    : `畢氏三元數 ${ratioSorted}，已知 ${knownVal} → 目標 ? = ${targetVal}`;
+  const names = { hyp: '斜邊', opp: '對邊', adj: '鄰邊' };
+  const bridge = ![def.num, def.den].includes(targetId) || ![def.num, def.den].includes(knownId);
+  const tipText = step === 5
+    ? `${targetFunc} θ 對應${names[def.num]}和斜邊。先找${names[def.num]}，再用畢氏定理求${names[targetId]}。`
+    : bridge ? `先由 ${clueNum}、${clueDen} 補齊三邊比，再用${names[knownId]} ${knownVal} 決定倍數。`
+    : `${names[def.num]}與${names[def.den]}的比是 ${clueNum} 比 ${clueDen}，${names[knownId]}放大了 ${k} 倍。`;
+  const work = step === 5 ? `${names[def.num]} ${actualMap[def.num]}，${names[targetId]}² = ${knownVal}² − ${actualMap[def.num]}² = ${targetVal**2}` :
+    `對、鄰、斜依序為 ${baseMap.opp}、${baseMap.adj}、${baseMap.hyp}，比例倍數為 ${k}。`;
 
   return {
     questionKey,
@@ -173,7 +195,7 @@ const generateLevel3Question = (phase, prevKey = '') => {
     clueDen,
     correctSideVal: String(targetVal),
     sideOptions,
-    conceptTip: tipText
+    bridge, work, targetName: names[targetId], conceptTip: tipText
   };
 };
 

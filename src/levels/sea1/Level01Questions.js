@@ -2,7 +2,7 @@ import { centerTriangleBoundingBox } from '../../utils/geometry.js';
 import { shuffleInPlace } from '../../utils/shuffle.js';
 
 // ==================== 第 1 關隨機三角形生成器 ====================
-const generateQuestion = (phase, prevType = '') => {
+const generateQuestion = (phase, prevType = '', opening = null) => {
   const alphaDeg = Math.floor(Math.random() * 35) + 28;
   const alphaRad = (alphaDeg * Math.PI) / 180;
   const hyp = 365;
@@ -46,7 +46,8 @@ const generateQuestion = (phase, prevType = '') => {
   }));
 
   const targetTypes = ['hyp', 'opp', 'adj'].filter(t => t !== prevType);
-  const targetType = targetTypes[Math.floor(Math.random() * targetTypes.length)];
+  if (phase === 0 && opening && !opening.length) opening.push(...shuffleInPlace(['hyp', 'opp', 'adj']));
+  const targetType = phase === 0 && opening ? opening.pop() : targetTypes[Math.floor(Math.random() * targetTypes.length)];
   const targetNameMap = {
     hyp: { title: '斜邊 (Hypotenuse)', tip: '斜邊 = 直角(90°)正對面的最長邊' },
     opp: { title: '對邊 (Opposite)', tip: '對邊 = 目標銳角目光正對面的邊' },

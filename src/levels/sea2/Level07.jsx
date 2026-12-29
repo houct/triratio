@@ -8,7 +8,7 @@ import { LevelResultScreen } from '../../components/LevelResultScreen.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { shuffle } from '../../utils/shuffle.js';
 
 // ==================== 第 7 關組件：廣義角舵手（旋鈕定向 × 象限航行融合版） ====================
@@ -183,6 +183,8 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setWrongBtnKey(null);
     setConceptTip(null);
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isLockedSuccess));
 
   const startGame = () => {
     angleBagsRef.current = { 0: [], 1: [], 2: [] };
@@ -399,7 +401,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           />
 
           <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-indigo-950 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${isLockedSuccess ? 'ring-4 ring-emerald-400/75' : ''}`}>
-            <StagePhaseStrip phase={qPhase} labels={['先轉 5° 旋鈕 • 再選象限／軸上', '先預判象限／軸上 • 再轉盤驗證', '多圈角度 • 先預判位置再驗證']} />
+            <StagePhaseStrip phase={qPhase} labels={['先轉 5° 旋鈕 • 再選象限／軸上', '先預判象限／軸上 • 再轉盤驗證', '多圈角度 • 一圈 360°，終邊相同']} />
             <div data-coach="lv7-target" className="bg-gradient-to-r from-sky-600 to-indigo-700 py-2 px-3.5 flex justify-between items-center text-white border-b-2 border-indigo-800 shrink-0">
               <div className="flex items-center gap-2">
                 <span className="text-[11px] bg-white/15 px-2 py-0.5 rounded-lg font-black">目標角</span>
@@ -653,7 +655,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             {/* 底部固定操作區 */}
             <div className="bg-slate-50 border-t-2 border-slate-200 p-2 shrink-0">
               {stage === 'rotate' ? (
-                <AngleSteps onStep={stepAngle} disabled={isDragging || isLockedSuccess}>
+                <AngleSteps turns={qPhase === 2} onStep={stepAngle} disabled={isDragging || isLockedSuccess}>
                 <button
                   type="button"
                   data-coach="lv7-lock-btn"
@@ -665,7 +667,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                       : 'btn-3d-blue text-white'
                   }`}
                 >
-                  <span>{isLockedSuccess ? '✨ 終邊驗證通過！' : `鎖定終邊（${currentAngle}°）`}</span>
+                  <span>{qPhase === 2 ? (isLockedSuccess ? '驗證通過' : `鎖定 ${currentAngle}°`) : isLockedSuccess ? '✨ 終邊驗證通過！' : `鎖定終邊（${currentAngle}°）`}</span>
                 </button>
                 </AngleSteps>
               ) : (
@@ -689,6 +691,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={7} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

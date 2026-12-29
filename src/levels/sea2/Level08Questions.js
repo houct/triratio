@@ -13,7 +13,13 @@ const generateCoterminalWave = (phase, prevBase = null, bagRef = null) => {
   let baseAngle;
   if (bagRef) {
     if (!bagRef[phase] || bagRef[phase].length === 0) {
-      bagRef[phase] = shuffle([...pool]);
+      if (phase === 1) {
+        const negative = shuffle(pool.filter(a => a < 0));
+        const positive = shuffle(pool.filter(a => a > 0));
+        bagRef[phase] = [...shuffle([negative.pop(), positive.pop()]), ...shuffle([...negative, ...positive])];
+      } else {
+        bagRef[phase] = shuffle(pool);
+      }
       if (bagRef[phase].length > 1 && bagRef[phase][0] === prevBase) {
         bagRef[phase].push(bagRef[phase].shift());
       }

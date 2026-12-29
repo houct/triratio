@@ -103,6 +103,10 @@ const buildLv5RelationsWave = (phase) => {
     valKey: item.valKey,
     label: item.left,
     frac: item.frac || null,
+    firstHint: item.id === 'p2_comp_tan1' ? `先換寫分母。sin ${comp1}° = cos ${ref1}°，再看分子與分母的比。`
+      : item.id === 'p2_comp_tan2' ? `先換寫分子。cos ${ref2}° = sin ${comp2}°，再用商數關係。`
+      : item.id === 'p2_comp_mul' ? `先把 sin ${ref1}° 換成 cos ${comp1}°，再把 tan 寫成分數。`
+      : null,
     tip: item.tip
   }));
   const rightCards = shuffle([

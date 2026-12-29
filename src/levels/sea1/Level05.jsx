@@ -6,7 +6,7 @@ import { LevelResultScreen } from '../../components/LevelResultScreen.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { buildLv5RelationsWave, renderLv5CardLabel } from './Level05Questions.jsx';
 
 const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
@@ -68,6 +68,8 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setIsProcessing(false);
     setConceptTip(null);
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isProcessing || justMatched));
 
   const startGame = () => {
     clearTimeout(waveClearTimerRef.current);
@@ -161,7 +163,7 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
         ({ gameOver } = recordWrong({ delayEndMs: 420, capPerQuestion: false }));
       }
       setWrongCardUids([lCard.uid, rCard.uid]);
-      setConceptTip({ text: lCard.tip, id: Date.now() });
+      setConceptTip({ text: (!alreadyMissedCard && lCard.firstHint) || lCard.tip, id: Date.now() });
       setFeedbackAnim('animate-shake');
       setTimeout(() => {
         setFeedbackAnim('');
@@ -337,6 +339,7 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={5} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

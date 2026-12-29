@@ -47,7 +47,10 @@ const generateLevel6TripleQuestion = (phase, prevKey = '', bagState = null) => {
     ? funcs.filter(f => f !== bagState.lastGivenFunc)
     : funcs;
   const funcPool = availFuncs.length > 0 ? availFuncs : funcs;
-  const givenFunc = funcPool[Math.floor(Math.random() * funcPool.length)];
+  // 末兩題若第一題未抽到 tan，保留最後一題練習求斜邊。
+  const givenFunc = phase === 2 && bagState?.needsTan
+    ? 'tan' : funcPool[Math.floor(Math.random() * funcPool.length)];
+  if (phase === 2 && bagState) bagState.needsTan = givenFunc !== 'tan';
   if (bagState) bagState.lastGivenFunc = givenFunc;
 
   const rem = ['sin', 'cos', 'tan'].filter(f => f !== givenFunc);

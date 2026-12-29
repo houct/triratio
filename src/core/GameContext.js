@@ -4,6 +4,7 @@ import React from 'react';
 const GameModeContext = React.createContext({
   isRelaxMode: false,
   reduceMotion: false,
+  settingsOpen: false,
   debugPhase: null,
   hasSeenHudLifeGuide: false,
   markHudLifeGuideSeen: () => {}

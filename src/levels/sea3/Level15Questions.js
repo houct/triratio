@@ -13,6 +13,20 @@ const LV15_AREA_P0_SUPP = [
 ];
 const LV15_AREA_P1 = [
   {
+    id: 'af1_compare120', identify: true,
+    edges: [{ idx: 0, label: '7', ok: false }, { idx: 1, label: '3', ok: true }, { idx: 2, label: '5', ok: true }],
+    angles: [{ v: 2, deg: '120°', ok: true }],
+    hintEdge: '7 在 120° 的對面。從角的頂點，沿著兩條射線找夾邊。',
+    formula: 'Δ = ½ × 3 × 5 × sin 120°。若把夾角換成 60°，高度不變，面積也相同。'
+  },
+  {
+    id: 'af1_compare60', identify: true,
+    edges: [{ idx: 0, label: '5', ok: true }, { idx: 1, label: '7', ok: false }, { idx: 2, label: '8', ok: true }],
+    angles: [{ v: 1, deg: '60°', ok: true }],
+    hintEdge: '找兩條在 60° 頂點相接的邊。7 在這個角的對面。',
+    formula: '邊 5 與 8 夾住 60°，因此 Δ = ½ × 5 × 8 × sin 60°。'
+  },
+  {
     id: 'af1_1',
     edges: [
       { idx: 0, label: '9', ok: true },

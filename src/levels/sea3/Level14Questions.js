@@ -42,7 +42,15 @@ const generateLevel14Question = (curProg, bagState = null) => {
     { r: 2, deg: 45,  x: '√2',  y: '√2',   q: 1 },
     { r: 2, deg: 135, x: '-√2', y: '√2',   q: 2 },
     { r: 2, deg: 225, x: '-√2', y: '-√2',  q: 3 },
-    { r: 2, deg: 315, x: '√2',  y: '-√2',  q: 4 }
+    { r: 2, deg: 315, x: '√2', y: '-√2',  q: 4 },
+    { r: 4, deg: 45,  x: '2√2', y: '2√2', q: 1 },
+    { r: 4, deg: 135, x: '-2√2', y: '2√2', q: 2 },
+    { r: 4, deg: 225, x: '-2√2', y: '-2√2', q: 3 },
+    { r: 4, deg: 315, x: '2√2', y: '-2√2', q: 4 },
+    { r: 2, deg: 30,  x: '√3', y: '1', q: 1 },
+    { r: 2, deg: 120, x: '-1', y: '√3', q: 2 },
+    { r: 2, deg: 210, x: '-√3', y: '-1', q: 3 },
+    { r: 2, deg: 300, x: '1', y: '-√3', q: 4 }
   ];
   const axisSpecs = [
     { r: 4, deg: 90,  x: '0',  y: '4',  q: 5 },
@@ -62,13 +70,12 @@ const generateLevel14Question = (curProg, bagState = null) => {
   const mode = (curProg === 2 || curProg === 3 || curProg >= 5) ? 'rect2polar' : 'polar2rect';
   const stealth = curProg >= 5; // 第 6 題：終極光學迷彩隱形要塞盲射
 
-  const pool = curProg <= 1
-    ? quadSpecs
-    : curProg <= 3
-    ? quadSpecs
-    : curProg === 4
-    ? [...quadSpecs.filter(s => s.r === 4), ...r6Specs]
-    : [...quadSpecs.filter(s => s.r === 4), ...r6Specs];
+  // 首兩題同一方向改半徑，第五題練坐標軸上的零分量。
+  const pool = curProg === 0 ? quadSpecs.filter(s => s.r === 2)
+    : curProg === 1 ? quadSpecs.filter(s => s.r === 4 && (bagState?.firstDeg == null || s.deg === bagState.firstDeg))
+    : curProg === 4 ? axisSpecs
+    : curProg === 5 ? [...quadSpecs.filter(s => s.r === 4), ...r6Specs]
+    : [...quadSpecs, ...r6Specs];
 
   const used = new Set(bagState?.usedKeys || []);
   let cands = pool.filter(s => !used.has(`${s.r}_${s.deg}`) && s.q !== bagState?.lastQuad);
@@ -76,6 +83,7 @@ const generateLevel14Question = (curProg, bagState = null) => {
   if (cands.length === 0) cands = pool;
   const picked = cands[Math.floor(Math.random() * cands.length)];
   if (bagState) {
+    if (curProg === 0) bagState.firstDeg = picked.deg;
     bagState.lastQuad = picked.q;
     bagState.usedKeys = [...(bagState.usedKeys || []), `${picked.r}_${picked.deg}`];
   }
@@ -98,7 +106,7 @@ const generateLevel14Question = (curProg, bagState = null) => {
     quad: picked.q,
     wheelPool: LV14_WHEEL_POOLS[picked.r] || LV14_WHEEL_POOLS[4],
     tip: mode === 'polar2rect'
-      ? `x = ${picked.r}·cos ${picked.deg}° = ${picked.x}，y = ${picked.r}·sin ${picked.deg}° = ${picked.y}`
+      ? (curProg === 1 ? '同方向半徑加倍，兩坐標也加倍。' : '') + `x = ${picked.r}·cos ${picked.deg}° = ${picked.x}，y = ${picked.r}·sin ${picked.deg}° = ${picked.y}`
       : `(${picked.x}, ${picked.y}) 距原點 r = ${picked.r}，方向角 θ = ${picked.deg}° ⇒ [${picked.r}, ${picked.deg}°]`
   };
 };

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { audio } from '../core/AudioEngine.js';
 import { GameModeContext } from '../core/GameContext.js';
 import { StarBadge } from './Feedback.jsx';
+import { LessonReview } from './LessonReview.jsx';
 
 const ResultStarsShowcase = ({ earnedStars = 0, perfect = true }) => {
   const [litCount, setLitCount] = useState(0);
@@ -26,7 +27,7 @@ const ResultStarsShowcase = ({ earnedStars = 0, perfect = true }) => {
   ];
 
   return (
-    <div className={`result-stars relative flex flex-col items-center justify-center rounded-2xl py-2.5 px-4 mb-3 border ${
+    <div className={`result-stars relative overflow-hidden flex flex-col items-center justify-center rounded-2xl py-2.5 px-4 mb-3 border ${
       earnedStars >= 3
         ? 'bg-gradient-to-b from-amber-50 via-yellow-50/70 to-white border-amber-300/80 shadow-inner'
         : earnedStars >= 1
@@ -63,6 +64,8 @@ const ResultStarsShowcase = ({ earnedStars = 0, perfect = true }) => {
 };
 
 const LevelResultScreen = ({
+  levelId,
+  practiceSec = 0,
   score,
   baseScore = 0,
   earnedStars = 0,
@@ -87,6 +90,7 @@ const LevelResultScreen = ({
   onBackToMap
 }) => {
   const { isRelaxMode, getNextLevelForResult } = React.useContext(GameModeContext);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const relaxActive = isRelaxMode && !isDojo;
   const isLivesMode = lives !== undefined;
   const bonusScore = isLivesMode ? (lifeBonus + speedBonus) : Math.max(0, score - baseScore);
@@ -132,16 +136,23 @@ const LevelResultScreen = ({
   );
 
   if (isLivesMode) {
+    const review = reviewOpen && (
+      <LessonReview levelId={levelId} practiceSec={Math.min(practiceSec, elapsedSec)}
+        elapsedSec={elapsedSec} onClose={() => setReviewOpen(false)} />
+    );
     const perfect = correctedCount === 0 && wrongCount === 0;
     const outOfLives = !relaxActive && lives <= 0;
     return (
-      <div className="trial-result flex-1 my-3 bg-white/95 rounded-3xl border-4 border-indigo-950 p-4 shadow-2xl flex flex-col justify-between items-center text-center animate-jelly overflow-y-auto no-scrollbar">
+      <>
+      {review}
+      <div style={reviewOpen ? { display: 'none' } : undefined} className="trial-result flex-1 my-3 bg-white/95 rounded-3xl border-4 border-indigo-950 p-4 shadow-2xl flex flex-col justify-between items-center text-center animate-jelly overflow-y-auto no-scrollbar">
         <div className="w-full">
           <div className={`text-xs font-black uppercase tracking-widest mb-1 ${outOfLives ? 'text-rose-600' : accentClass}`}>
             {relaxActive
               ? (earnedStars >= 3 ? '★ 達成三星畢業！' : '🌱 休閒練習結束')
               : outOfLives
               ? (earnedStars >= 1 ? '💔 餘命耗盡（保留星等）' : '💔 餘命耗盡，再接再厲')
+              : earnedStars < 3 ? '本輪練習結束'
               : perfect ? '👑 達成三星完美通關！' : '👑 三星通關，完成全部訂正！'}
           </div>
           <h3 className="text-2xl font-black text-indigo-950 mb-2">{relaxActive ? '休閒練習結算' : '試煉結算'}</h3>
@@ -197,7 +208,10 @@ const LevelResultScreen = ({
           </div>
           <section aria-label="本次作答紀錄" className="w-full mb-1.5 rounded-xl bg-slate-50 px-2.5 py-2 border border-slate-200">
             <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-              <span>本次完成 {correctCount} {unitLabel}</span>
+              {levelId ? (
+                <button type="button" className="relative text-indigo-800 font-black after:absolute after:-inset-y-3 after:inset-x-0"
+                  onClick={() => setReviewOpen(true)}>換題練習 ▸</button>
+              ) : <span>本次完成 {correctCount} {unitLabel}</span>}
               <span>{correctCount ? '首次答對率 ' + Math.round(firstTry / correctCount * 100) + '%' : '尚未完成'}</span>
             </div>
             <div className="flex h-1.5 my-1.5 rounded-full bg-slate-200 overflow-hidden" aria-hidden="true">
@@ -208,11 +222,12 @@ const LevelResultScreen = ({
               <span className="text-emerald-800">首次答對 {firstTry} {unitLabel}</span>
               <span className="text-amber-800">訂正完成 {correctedCount} {unitLabel}</span>
             </div>
-            {outOfLives && <p className="text-[11px] text-slate-600 mt-1">只統計已完成的{unitLabel === '波' ? '波次' : '題目'}。</p>}
+            {progress < targetTotal && <p className="text-[11px] text-slate-600 mt-1">尚有 {targetTotal - progress} {unitLabel}未完成，未列入首次答對率。</p>}
           </section>
           {renderActionButtons()}
         </div>
       </div>
+      </>
     );
   }
 

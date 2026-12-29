@@ -9,7 +9,7 @@ import { SvgSqrtLabel } from '../../components/SvgSqrtLabel.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { shuffle } from '../../utils/shuffle.js';
 import { cosineTask, LV17_COS_P0_EXPLORE, LV17_COS_P1_COS, LV17_COS_P1_SIDE, LV17_COS_P2 } from './Level17Questions.js';
 
@@ -70,10 +70,13 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     const p1SideCnt = Math.random() < 0.5 ? 2 : 1;
     const p1List = shuffle([
       ...shuffle([...LV17_COS_P1_SIDE]).slice(0, p1SideCnt).map(q => ({ ...q, phase: 1 })),
-      ...shuffle([...LV17_COS_P1_COS]).slice(0, 3 - p1SideCnt).map(q => ({ ...q, phase: 1 }))
+      ...shuffle([...LV17_COS_P1_COS]).slice(0, 3 - p1SideCnt).map((q, i) => ({ ...q, phase: 1, identify: i === 0 }))
     ]);
     const p2Side = shuffle(LV17_COS_P2.filter(q => q.mode === 'side')).slice(0, 2);
-    const p2Cos = shuffle(LV17_COS_P2.filter(q => q.mode === 'cos')).slice(0, 2);
+    const p2Cos = [
+      shuffle(LV17_COS_P2.filter(q => q.mode === 'cos' && !q.transfer))[0],
+      { ...shuffle(LV17_COS_P2.filter(q => q.transfer))[0], identify: true }
+    ];
     const p2List = shuffle([...p2Side, ...p2Cos]).map(q => ({ ...q, phase: 2, shuffledOpts: shuffle([...q.opts]) }));
     return [
       ...LV17_COS_P0_EXPLORE.map(q => ({ ...q, phase: 0 })),
@@ -95,6 +98,8 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setConceptTip(null);
     pendingNextRef.current = null;
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || solvedAns));
 
   const startGame = () => {
     deckRef.current = buildDeck();
@@ -196,9 +201,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     }
   };
 
-  const activeSlotKey = !slots.a ? 'a' : !slots.b ? 'b' : !slots.third ? 'third' : null;
-
-  // ===== P1/P2 全面解除邊角點擊先後順序限制：點到正確鄰邊、夾角或對邊直接歸位對應槽 =====
+  // 一般題自由點選，辨識題由玩家決定減號後的對邊。
   const checkFormulaComplete = (nextSlots) => {
     if (nextSlots.a && nextSlots.b && nextSlots.third) {
       setFormulaDone(true);
@@ -211,6 +214,18 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const handlePickEdge = (edge) => {
     if (gameState !== 'playing' || !question || isDragPhase || formulaDone || solvedAns || (!isRelaxMode && lives <= 0)) return;
     if (showGuide) dismissGuide();
+    if (question.identify) {
+      if (edge.role !== 'opp') {
+        triggerWrong('這條邊與 θ 相接。找出沒有碰到 θ 頂點的那一邊。', edge.id);
+        return;
+      }
+      const [a, b] = question.edges.filter(e => e.role === 'adj');
+      const next = { a, b, third: edge };
+      setSlots(next);
+      setConceptTip(null);
+      checkFormulaComplete(next);
+      return;
+    }
     if (edge.role === 'unknown') {
       triggerWrong('x 是我們要求解的未知邊（已經在等號左邊囉），請點選「已知的兩鄰邊」或「夾角」！', edge.id);
       return;
@@ -260,7 +275,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     if (gameState !== 'playing' || !question || isDragPhase || formulaDone || solvedAns || (!isRelaxMode && lives <= 0)) return;
     if (showGuide) dismissGuide();
     if (question.mode === 'cos') {
-      triggerWrong('θ 已經在公式左邊 cos θ 了！請點選三角形的「三條邊」填入右邊分數！', ang.id);
+      triggerWrong(question.identify ? '請找出不經過 θ 頂點的那條邊。' : 'θ 已經在公式左邊 cos θ 了！請點選三角形的「三條邊」填入右邊分數！', ang.id);
       return;
     }
     if (slots.third) return;
@@ -296,7 +311,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     return 'border-amber-400 bg-amber-100 text-amber-900 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.5)]';
   };
 
-  const task = cosineTask(question?.mode);
+  const task = cosineTask(question?.mode, question?.identify);
   const isSideMode = !question || question.mode === 'side';
   const usedEdgeIds = new Set([slots.a?.id, slots.b?.id, question?.mode === 'cos' ? slots.third?.id : null].filter(Boolean));
   const usedAngId = question?.mode === 'side' ? slots.third?.id : null;
@@ -331,9 +346,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                       ? '拖曳光臂張合夾角，找出讓修正項歸零（退化為畢氏定理）的角度！'
                       : '拉開夾角至 120°（鈍角），觀察 cos 120° = −½ 如何讓對邊突破 5！')
                   : !formulaDone
-                  ? (isSideMode
-                      ? '不限順序！點擊圖中「兩條鄰邊」與「夾角」自動同步代入！'
-                      : '不限順序！點擊「兩鄰邊」與「θ 的對邊（放減號後）」！')
+                  ? task.setup
                   : (question.needCalc && !solvedAns
                       ? (isSideMode ? `公式完成！搭配 ${question.cosHint} 心算選出 x` : '公式完成！心算分子除以分母選出 cos θ')
                       : '餘弦定理公式代入完成！')}
@@ -784,7 +797,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
               <div className="bg-slate-900 border-t-2 border-slate-800 px-2.5 py-2 shrink-0">
                 {!formulaDone ? (
                   <div className="h-[66px] rounded-xl bg-slate-800/80 border border-slate-700/80 flex items-center justify-center gap-2 text-xs sm:text-sm font-bold text-slate-300">
-                    <span>{isSideMode ? '👆 點選圖中的「兩條鄰邊」與「夾角」（順序不限）完成餘弦公式' : '👆 點選圖中的「兩鄰邊」與「θ 的對邊（放減號後）」完成餘弦公式'}</span>
+                    <span>{question.identify ? task.setup : isSideMode ? '👆 點選圖中的「兩條鄰邊」與「夾角」（順序不限）完成餘弦公式' : '👆 點選圖中的「兩鄰邊」與「θ 的對邊（放減號後）」完成餘弦公式'}</span>
                   </div>
                 ) : (
                   <div data-coach="lv17-opts" className="h-[66px] flex flex-col justify-between">
@@ -822,7 +835,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                   ) : isSideMode ? (
                     <span>👆 點擊圖中的「兩條鄰邊」與「夾角」填入公式（順序不限・免計算）</span>
                   ) : (
-                    <span>👆 點擊「兩鄰邊」與「θ 的對邊（自動放減號後）」（順序不限・免計算）</span>
+                    <span>👆 {task.setup}</span>
                   )}
                 </div>
               </div>
@@ -836,7 +849,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             onDismiss={dismissGuide}
             steps={guideMode === 'manual' ? [
               { desc: '第一階段：拖曳光臂張合夾角，觀察 90° 時修正項歸零成畢氏定理、120° 鈍角時負負得正變長！' },
-              { desc: '第二、三階段：點選圖中「兩條鄰邊」與「夾角」（或反求 cos θ 時點「對邊」），順序不限、系統自動同步代入！' },
+              { desc: '求邊時找兩鄰邊和夾角。反求餘弦時，留意題目是否只要求點選 θ 的對邊。' },
               { desc: '第三階段填完公式後，依題目心算邊長 x 或 cos θ。' }
             ] : isDragPhase ? [
               {
@@ -869,6 +882,7 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={17} practiceSec={practiceSec}
           score={finalScore} baseScore={baseScore} earnedStars={earnedStars}
           correctCount={correctCount} correctedCount={correctedCount} wrongCount={wrongCount} lives={lives}
           progress={progress} targetTotal={starsThreshold[2]} elapsedSec={elapsedSec}

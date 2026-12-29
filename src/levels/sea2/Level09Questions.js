@@ -80,7 +80,10 @@ const generateLevel9Question = (phase, bagState = null, allowAxisPoint = false) 
   }
 
   const groupCandidates = triples.filter(t => t.group === chosenGroup);
-  const base = groupCandidates[Math.floor(Math.random() * groupCandidates.length)];
+  // 第一次定位後沿 y 軸鏡射，保持 y 與 r 不變。
+  const base = phase === 0 && bagState?.mirrorBase
+    ? bagState.mirrorBase : groupCandidates[Math.floor(Math.random() * groupCandidates.length)];
+  if (phase === 0 && bagState) bagState.mirrorBase = base;
 
   let targetFunc;
   if (bagState) {

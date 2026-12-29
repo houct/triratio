@@ -8,7 +8,7 @@ import { SvgSqrtLabel } from '../../components/SvgSqrtLabel.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { generateLevel14Question } from './Level14Questions.js';
 import { Lv14MiniDrumWheel, Lv14SideThumbwheel, Lv14ThrottleLever } from './Level14Controls.jsx';
 import { Lv14MiniStarship, Lv14MiniQuadDrone, Lv14EnemyBattleship, Lv14PolarTurret } from './Level14Vehicles.jsx';
@@ -163,6 +163,8 @@ const Level14 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setFeedbackAnim('');
     pendingNextRef.current = null;
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || flightState !== 'idle' || solved));
 
   const startGame = () => {
     clearAllAnims();
@@ -345,7 +347,7 @@ const Level14 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-cyan-900 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${solved ? 'ring-4 ring-emerald-400/75' : ''}`}>
             <StagePhaseStrip
               phase={qPhase}
-              labels={['極轉直補給 • 觀察飛船 [r,θ] 派無人機', '直轉極防衛 • 掃描要塞 (x,y) 主砲反擊', '全域實戰 • 遠距補給 × 隱形要塞盲射']}
+              labels={['極轉直補給 • 觀察飛船 [r,θ] 派無人機', '直轉極防衛 • 掃描要塞 (x,y) 主砲反擊', '全域實戰 • 軸上補給 × 隱形要塞盲射']}
             />
 
             {/* 置頂緊湊單行任務欄（純淨無膠囊：作答中僅顯示未知符號，驗證成功才亮出正解與打勾） */}
@@ -921,7 +923,7 @@ const Level14 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             ] : lv14StageKey === 'p1_ctrl' ? [
               { target: 'lv14-controls', shape: 'pill', pad: 6, tap: false, desc: '戰艦已鎖定！上下滑動側面滾花輪設定 θ（點角度屏可快選），推拉油門設定射程 r，按「開火」攔截！' }
             ] : [
-              { target: 'lv14-prompt', shape: 'pill', pad: 6, tap: false, desc: '最終全域實戰！融合遠距補給與光學迷彩隱形戰艦盲射，展現雙坐標轉換實力！' }
+              { target: 'lv14-prompt', shape: 'pill', pad: 6, tap: false, desc: '最終全域實戰！融合軸上補給與光學迷彩隱形戰艦盲射，展現雙坐標轉換實力！' }
             ]}
           />
         </div>
@@ -929,6 +931,7 @@ const Level14 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={14} practiceSec={practiceSec}
           score={finalScore} baseScore={baseScore} earnedStars={earnedStars}
           correctCount={correctCount} correctedCount={correctedCount} wrongCount={wrongCount} lives={lives}
           progress={progress} targetTotal={starsThreshold[2]} elapsedSec={elapsedSec}

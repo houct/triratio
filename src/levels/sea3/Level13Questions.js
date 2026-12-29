@@ -19,8 +19,8 @@ const lv13SameSet = (arrA, arrB) => {
 const lv13RatioStr = (num, den) => (String(den) === '1' ? String(num) : `${num}/${den}`);
 
 const generateLevel13Question = (phase, bagState = null) => {
-  // 全場固定第 II、III、IV 象限（排除全正的第 I 象限），以洗牌袋確保三象限均衡不連出
-  const allQuads = [2, 3, 4];
+  // 每四題輪完四象限，避免由題庫習慣排除第一象限。
+  const allQuads = [1, 2, 3, 4];
   const usedQuads = new Set(bagState?.usedQuads || []);
   let availQuads = allQuads.filter(q => !usedQuads.has(q));
   if (availQuads.length === 0) {
@@ -80,9 +80,9 @@ const generateLevel13Question = (phase, bagState = null) => {
   const sx = (quad === 1 || quad === 4) ? 1 : -1;
   const sy = (quad === 1 || quad === 2) ? 1 : -1;
 
-  // P0 不給 tan；且第 IV 象限在 P0 固定給 cos > 0（以配合 180°<θ<360° 唯一交集出 IV）
+  // 第 I、IV 象限給 cos > 0，配合上、下半圓判斷唯一交集。
   let givenPool = phase === 0
-    ? (quad === 4 ? ['cos'] : ['sin', 'cos'])
+    ? (quad === 1 || quad === 4 ? ['cos'] : ['sin', 'cos'])
     : (t.allowedGiven || ['sin', 'cos', 'tan']);
   const givenFunc = givenPool[Math.floor(Math.random() * givenPool.length)];
   const targetCands = ['sin', 'cos', 'tan'].filter(f => f !== givenFunc);
@@ -209,6 +209,15 @@ const generateLevel13Question = (phase, bagState = null) => {
 };
 
 export { LV13_QUAD_LAYOUT, LV13_QUAD_ROMAN, LV13_QUAD_SIGN_HINT, generateLevel13Question, lv13SameSet };
+
+export function reviewZone(q, magnitude, first, second) {
+  if (magnitude !== q.absTargetStr) return '① 絕對值　先忽略正負號，用三邊比求 ' + q.targetFunc + ' 的大小。';
+  if (!lv13SameSet(first, q.cond1Quads)) return '② 已知比值　找出符合 ' + q.cond1Label + ' 的兩個象限。';
+  if (!lv13SameSet(second, q.cond2Quads)) {
+    return '③ 附加條件　' + (q.phase === 2 ? '乘積為正時兩因子同號，為負時異號。' : '找出符合 ' + q.cond2Label + ' 的兩個象限。');
+  }
+  return '';
+}
 
 export function canUnlock(q, magnitude, first, second) {
   return magnitude === q.absTargetStr && lv13SameSet(first, q.cond1Quads) && lv13SameSet(second, q.cond2Quads);

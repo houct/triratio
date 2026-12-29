@@ -4,12 +4,12 @@ import { CoachOverlay } from '../../components/CoachOverlay.jsx';
 import { HintBanner, StagePhaseStrip, SuccessBadge } from '../../components/Feedback.jsx';
 import { GameHUD } from '../../components/GameHUD.jsx';
 import { LevelResultScreen } from '../../components/LevelResultScreen.jsx';
-import { SqrtText } from '../../components/MathText.jsx';
+import { FractionStack, SqrtText } from '../../components/MathText.jsx';
 import { SvgSqrtLabel } from '../../components/SvgSqrtLabel.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { shuffle } from '../../utils/shuffle.js';
 import { LV16_SINE_P0, LV16_SINE_P0_EXPLORE, LV16_SINE_P1, LV16_SINE_P2 } from './Level16Questions.js';
 
@@ -96,6 +96,8 @@ const Level16 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setConceptTip(null);
     pendingNextRef.current = null;
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isSolved));
 
   const startGame = () => {
     deckRef.current = buildDeck();
@@ -339,11 +341,9 @@ const Level16 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             <div data-coach="lv16-prompt" className="bg-sky-50/90 border-b border-sky-200/90 px-2.5 py-2 shrink-0 flex items-center justify-center">
               {isDragPhase ? (
                 <div className="flex items-center justify-center gap-2 font-serif font-black text-sm sm:text-base text-sky-950">
-                  <div className="inline-flex flex-col items-center leading-tight">
-                    <span className="px-1.5 text-sky-800 font-mono"><SqrtText text={question.aLabel} /></span>
-                    <span className="w-full h-[1.5px] bg-sky-700 my-0.5" />
-                    <span className="px-1 text-emerald-700 font-mono text-xs sm:text-sm">sin {question.angA}°</span>
-                  </div>
+                  <FractionStack className="font-mono text-base text-sky-800 min-w-[3.8em]" barClass="bg-sky-700"
+                    numerator={<SqrtText text={question.aLabel} />}
+                    denominator={<span className="text-emerald-700 text-[0.875em]">sin {question.angA}°</span>} />
                   <span className="text-slate-400 text-lg">=</span>
                   <span className={`px-2.5 py-1 rounded-xl border-2 font-mono text-sm sm:text-base transition-all ${
                     isP0DiameterHit
@@ -357,11 +357,9 @@ const Level16 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                 <div className="flex items-center justify-center gap-2 font-serif font-black text-sm sm:text-base text-slate-800">
                   {question.mode === 'ratio' && (
                     <>
-                      <div className="inline-flex flex-col items-center leading-tight">
-                        <span className="px-1.5 text-sky-800 font-mono text-sm">{question.givenNum}</span>
-                        <span className="w-full h-[1.5px] bg-slate-500 my-0.5" />
-                        <span className="px-1 text-sky-800 font-mono text-xs">sin {question.givenDen}</span>
-                      </div>
+                      <FractionStack className="font-mono text-sm sm:text-base text-sky-800" barClass="bg-slate-500"
+                        numerator={<SqrtText text={question.givenNum} />}
+                        denominator={<span className="text-[0.875em]">sin {question.givenDen}</span>} />
                       <span className="text-slate-400 text-lg">=</span>
                     </>
                   )}
@@ -897,6 +895,7 @@ const Level16 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={16} practiceSec={practiceSec}
           score={finalScore} baseScore={baseScore} earnedStars={earnedStars}
           correctCount={correctCount} correctedCount={correctedCount} wrongCount={wrongCount} lives={lives}
           progress={progress} targetTotal={starsThreshold[2]} elapsedSec={elapsedSec}

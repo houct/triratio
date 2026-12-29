@@ -53,8 +53,8 @@ for (const level of [15,16,17]) {
     tested++;
   }
 }
-assert.equal(tested,35);
-console.log('35 道靜態題的邊角、標籤與心算選項驗證通過');
+assert.equal(tested,40);
+console.log('40 道靜態題的邊角、標籤與心算選項驗證通過');
 
 const survey = await build({ entryPoints:['src/levels/sea3/Level18Questions.js'], bundle:true, format:'esm', write:false });
 const {LV18_SURVEY_POOLS} = await import('data:text/javascript;base64,'+Buffer.from(survey.outputFiles[0].contents).toString('base64'));
@@ -72,4 +72,5 @@ for (const q of LV18_SURVEY_POOLS[2]) {
     near(q.pa*ab/ca,value(q.ans),q.id);
   }
 }
-console.log('4 道海圖測距的島位、角度與答案驗證通過');
+assert.ok(new Set(LV18_SURVEY_POOLS[2].filter(q => q.law === 'cos').map(q => q.ans)).size >= 3);
+console.log('5 道海圖測距的島位、角度與答案驗證通過');

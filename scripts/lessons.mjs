@@ -10,6 +10,8 @@ const { buildLv5RelationsWave } = await bank('sea1/Level05Questions.jsx');
 const { assignmentFor, generateLevel10Question } = await bank('sea2/Level10Questions.js');
 const { cosineTask, LV17_COS_P2, LV17_COS_P1_SIDE, LV17_COS_P1_COS } = await bank('sea3/Level17Questions.js');
 
+const { generateQuestion: first } = await bank('sea1/Level01Questions.js');
+const { createSidePair } = await bank('sea1/Level03Questions.js');
 const { generateLevel2Question: second } = await bank('sea1/Level02Questions.js');
 const { generateLevel3Question: third } = await bank('sea1/Level03Questions.js');
 const { generateLevel6TripleQuestion: sixth } = await bank('sea1/Level06Questions.js');
@@ -18,7 +20,7 @@ const { generateLevel9Question: ninth } = await bank('sea2/Level09Questions.js')
 const { buildLevel12Deck } = await bank('sea2/Level12Questions.js');
 const { buildFullRunQueue } = await bank('sea2/Level11Questions.js');
 const { drawSurvey } = await bank('sea3/Level18Questions.js');
-const { generateLevel13Question, canUnlock } = await bank('sea3/Level13Questions.js');
+const { generateLevel13Question, canUnlock, reviewZone } = await bank('sea3/Level13Questions.js');
 const { generateLevel14Question, lv14ParseVal, judgeDrone, judgePolarAim } = await bank('sea3/Level14Questions.js');
 
 const rad = d => d * Math.PI / 180;
@@ -89,6 +91,10 @@ function checkOtherLevels(phase,n) {
   assert.equal(g.targetSign, Math.sign(Math[g.targetFunc](rad(g.quad * 90 - 45))));
   assert.ok(canUnlock(g,g.absTargetStr,[...g.cond1Quads].reverse(),g.cond2Quads));
   assert.ok(!canUnlock(g,g.absTargetStr,[],g.cond2Quads));
+  assert.match(reviewZone(g, null, [], []), /^①/);
+  assert.match(reviewZone(g, g.absTargetStr, [], []), /^②/);
+  assert.match(reviewZone(g, g.absTargetStr, g.cond1Quads, []), /^③/);
+  assert.equal(reviewZone(g,g.absTargetStr,g.cond1Quads,g.cond2Quads),'');
   const h = generateLevel14Question(2 * phase + n % 2);
   assert.equal(judgeDrone(h,h.xStr,h.yStr).reason, null);
   assert.ok(judgeDrone(h,'0','0').reason);
@@ -109,6 +115,40 @@ const savedRandom = Math.random;
 Math.random = random;
 const seen = new Set();
 try {
+  for (let run = 0; run < 500; run++) {
+    const opening = [], used = new Set(), pair = createSidePair();
+    const one = [], two = [], three = [], six = [], eight = [], fourteen = [];
+    const b6 = {}, b8 = {}, b14 = {};
+    for (let i = 0; i < 9; i++) {
+      const phase = Math.floor(i / 3);
+      one.push(first(phase,one.at(-1),opening).targetType);
+      const q = second(phase,two.at(-1)?.questionKey,used);
+      two.push(q);
+      used.add(q.questionKey);
+      three.push(third(i < 2 ? 0 : i < 5 ? 1 : 2,three.at(-1)?.questionKey,i,pair));
+      if (i >= 6) continue;
+      const p = Math.floor(i/2);
+      six.push(sixth(p,six.at(-1)?.key,b6));
+      eight.push(eighth(p,eight.at(-1)?.baseAngle,b8));
+      const h = generateLevel14Question(i,b14);
+      fourteen.push(h);
+      if (h.mode === 'polar2rect') {
+        for (const v of [h.xStr,h.yStr]) assert.ok(h.wheelPool.includes(v.replace('-','')),h.key);
+      }
+    }
+    assert.equal(new Set(one.slice(0,3)).size,3);
+    assert.equal(new Set(two.slice(0,3).map(q=>q.targetFunc)).size,3);
+    assert.deepEqual(three[4].pts,three[5].pts);
+    assert.deepEqual(three.slice(4,7).map(q=>q.bridge),[false,true,false]);
+    near(Math.hypot(+three[4].correctSideVal,+three[5].correctSideVal),5*pair.k);
+    assert.equal(six.filter(q=>q.givenFunc==='tan').length,1);
+    assert.ok(eight[2].baseAngle * eight[3].baseAngle < 0);
+    assert.equal(fourteen[0].deg,fourteen[1].deg);
+    assert.equal(fourteen[0].r * 2,fourteen[1].r);
+    assert.equal(fourteen[4].deg % 90,0);
+    assert.equal(new Set(fourteen.map(q=>[q.r,q.deg].join())).size,6);
+  }
+  console.log('01、02、03、06、08、14 關各 500 輪必要題型與配對檢查通過');
   for (const phase of [0, 1, 2]) {
     for (let n = 0; n < 1000; n++) {
       const { leftCards, rightCards } = buildLv5RelationsWave(phase);
@@ -147,17 +187,35 @@ try {
   }
   assert.equal(given.size, 3);
   for (let i = 0; i < 100; i++) {
+    const b9 = {}, b13 = {};
+    const p = ninth(0,b9), mirror = ninth(0,b9);
+    assert.equal(p.xVal,-mirror.xVal);
+    assert.equal(p.yVal,mirror.yVal);
+    const quadrants = [0,0,1,1].map(phase=>generateLevel13Question(phase,b13).quad);
+    assert.equal(new Set(quadrants).size,4);
     const queue = buildFullRunQueue();
     assert.deepEqual(queue.map(q => q.phase), [0,0,0,1,1,1,2,2,2]);
     for (const q of queue.slice(3,6)) assert.equal(q.def, {sin:'y/r',cos:'x/r',tan:'y/x'}[q.fn]);
     for (const q of queue.slice(6)) assert.deepEqual(q.cond1.quads.filter(k => q.cond2.quads.includes(k)), [q.ans]);
     const bags = {};
+    const trucks = [drawSurvey(1,bags), drawSurvey(1,bags)];
+    assert.equal(trucks[0].ans, trucks[0].walkDist / 2 + '√3');
+    assert.equal(trucks[1].ans, String(trucks[1].walkDist / 2));
+    for (const q of trucks) {
+      assert.ok(q.shuffledHypOpts.includes(String(q.walkDist)));
+      assert.equal(q.shuffledOpts.filter(o => o === q.ans).length, 1);
+    }
     const maps = [drawSurvey(2,bags), drawSurvey(2,bags)];
     assert.deepEqual(maps.map(q => q.law).sort(), ['cos','sine']);
     for (const q of [...maps,drawSurvey(0,bags),drawSurvey(1,bags)])
       assert.equal(q.shuffledOpts.filter(a => a === q.ans).length, 1);
   }
   for (let n = 0; n < 100; n++) for (const q of buildLevel12Deck()) {
+    if (q.func === 'tan' && q.isNeg) {
+      assert.equal(q.quad,3);
+      assert.equal(q.std,180 + q.refDeg);
+      assert.ok(q.formulaText.includes(q.std + '°'));
+    }
     near(Math[q.func](rad(q.deg)), (q.ansSign === '+' ? 1 : -1) * Math[q.func](rad(q.refDeg)));
   }
 } finally {

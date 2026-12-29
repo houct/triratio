@@ -10,7 +10,7 @@ import { TriangleAngleArc, TriangleBlueprintBg } from '../../components/Triangle
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { shuffle } from '../../utils/shuffle.js';
 import { LV4_DEGS, LV4_FUNCS, LV4_VALS, SPECIAL_RATIO_MAP, buildGoldTriangleData, generateLevel4Question } from './Level04Questions.js';
 
@@ -74,6 +74,8 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setIsSolved(false);
     setConceptTip(null);
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isSolved));
 
   const startGame = () => {
     valBagRef.current = [];
@@ -150,6 +152,7 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
         node: (
           <span className="inline-flex items-center gap-1.5 font-serif font-black">
             <span>{selFunc}({selDeg}°) =</span>
+            {selFunc !== 'tan' && <span>{selFunc === 'sin' ? 'cos' : 'sin'}({90 - Number(selDeg)}°) =</span>}
             <FracText value={actualVal} size="sm" barClass="bg-emerald-900" />
           </span>
         ),
@@ -413,6 +416,7 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={4} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

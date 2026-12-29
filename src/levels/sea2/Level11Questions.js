@@ -83,6 +83,7 @@ const LV11_P2_SINGLE_POOL = [
 ];
 
 const LV11_P2_MIXED_POOL = [
+  makeLv11P2Item('p2m_q1_sc_c', 1, '單項×乘積', 'sc_pos', 'cos_pos', '1'),
   makeLv11P2Item('p2m_q2_sc_s', 1, '單項×乘積', 'sc_neg', 'sin_pos', '2'),
   makeLv11P2Item('p2m_q2_st_s', 1, '單項×乘積', 'st_neg', 'sin_pos', '2'),
   makeLv11P2Item('p2m_q2_sc_c', 1, '單項×乘積', 'sc_neg', 'cos_neg', '2'),
@@ -95,6 +96,7 @@ const LV11_P2_MIXED_POOL = [
 ];
 
 const LV11_P2_DOUBLE_PROD_POOL = [
+  makeLv11P2Item('p2d_q1_sc_ct', 2, '雙乘積壓軸', 'sc_pos', 'ct_pos', '1'),
   makeLv11P2Item('p2d_q2_sc_st', 2, '雙乘積壓軸', 'sc_neg', 'st_neg', '2'),
   makeLv11P2Item('p2d_q2_sc_ct', 2, '雙乘積壓軸', 'sc_neg', 'ct_pos', '2'),
   makeLv11P2Item('p2d_q2_st_ct', 2, '雙乘積壓軸', 'st_neg', 'ct_pos', '2'),
@@ -174,11 +176,7 @@ const buildSignPhase3 = (phase, usedIds, allowQ1) => {
 // P2 方案 1：第 1 題雙單項 → 第 2 題單項×乘積 → 第 3 題雙乘積壓軸，且三題象限不重複
 const buildP2Phase3 = () => {
   const usedAns = new Set();
-  // Tier 0 優先選非 Q1（Q1 僅保留 10% 機率）
-  const t0Pool = Math.random() < 0.1
-    ? LV11_P2_SINGLE_POOL
-    : LV11_P2_SINGLE_POOL.filter(it => it.ans !== '1');
-  const q1 = shuffle(t0Pool)[0];
+  const q1 = shuffle(LV11_P2_SINGLE_POOL)[0];
   usedAns.add(q1.ans);
 
   const t1Cands = LV11_P2_MIXED_POOL.filter(it => !usedAns.has(it.ans));

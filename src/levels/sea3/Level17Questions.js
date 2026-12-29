@@ -1,8 +1,8 @@
-export function cosineTask(mode) {
+export function cosineTask(mode, identify = false) {
   const side = mode === 'side';
   return {
     goal: side ? '求邊長 x' : '反求 cos θ',
-    setup: side ? '點選兩條鄰邊和夾角，順序不限。' : '點選兩條鄰邊和 θ 的對邊，對邊放在減號後。',
+    setup: identify ? '只點 θ 的對邊，兩條鄰邊會自動填入。' : side ? '點選兩條鄰邊和夾角，順序不限。' : '點選兩條鄰邊和 θ 的對邊，對邊放在減號後。',
     finish: side ? '代入夾角的餘弦值，算出 x² 再開根號求邊長 x。' : '用分子除以分母，注意正負號，選出 cos θ。'
   };
 }
@@ -55,6 +55,12 @@ const LV17_COS_P1_COS = [
       { id: 'v2', label: 'θ', role: 'target' }
     ],
     formula: 'cos θ = (3² + 5² − 7²) / (2·3·5)（減號後永遠放 θ 的對邊 7！）'
+  },
+  {
+    id: 'c1_c3', mode: 'cos',
+    edges: [{ id: 'e01', label: '3', role: 'adj' }, { id: 'e12', label: '4', role: 'adj' }, { id: 'e20', label: '5', role: 'opp' }],
+    angles: [{ id: 'v1', label: 'θ', role: 'target' }],
+    formula: 'cos θ = (3² + 4² − 5²) / (2·3·4)。減去的是 θ 正對的邊長平方。'
   },
   {
     id: 'c1_c2', mode: 'cos',
@@ -132,6 +138,22 @@ const LV17_COS_P2 = [
     formula: 'x² = 3² + 4² − 2·3·4·0 = 25 ⇒ x = 5（90° 時餘弦定理直接退化成畢氏定理！）'
   },
   // 新形態：SSS 給三邊反求 cos θ 心算（鈍角 −1/2 與銳角 +1/2）
+  {
+    id: 'c2_right', mode: 'cos', needCalc: true, transfer: true,
+    edges: [{ id: 'e01', label: '3', role: 'adj' }, { id: 'e12', label: '4', role: 'adj' }, { id: 'e20', label: '5', role: 'opp' }],
+    angles: [{ id: 'v1', label: 'θ', role: 'target' }],
+    cosHint: '分子 = 3² + 4² − 5²',
+    ans: '0', opts: ['0', '3/5', '4/5', '1/2'],
+    formula: '3² + 4² = 5²，分子為 0。因此 cos θ = 0，θ 為直角。'
+  },
+  {
+    id: 'c2_switch', mode: 'cos', needCalc: true, transfer: true,
+    edges: [{ id: 'e01', label: '3', role: 'adj' }, { id: 'e12', label: '4', role: 'opp' }, { id: 'e20', label: '5', role: 'adj' }],
+    angles: [{ id: 'v0', label: 'θ', role: 'target' }],
+    cosHint: '分子 = 3² + 5² − 4²',
+    ans: '3/5', opts: ['0', '3/5', '4/5', '-3/5'],
+    formula: 'θ 正對邊 4，cos θ = (3² + 5² − 4²) / (2·3·5) = 3/5。'
+  },
   {
     id: 'c2_5', mode: 'cos', needCalc: true,
     edges: [

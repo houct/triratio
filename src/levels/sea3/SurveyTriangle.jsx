@@ -44,11 +44,11 @@ export function SurveyTriangle({question:q, solvedAns}) {
       {label(bx+31,by-9,q.pb+'m','#99f6e4')}
     </>}
     {angle(c,b,sine?q.angC:q.deg,gold)}
-    {label((a[0]+b[0])/2,a[1]+27,sine?q.ab+'m':solvedAns?'AB = '+solvedAns+'m':'AB = ?',solvedAns&&!sine?green:gold)}
+    {label((a[0]+b[0])/2,a[1]+27,sine?q.ab+'m':solvedAns?'BC = '+solvedAns+'m':'BC = ?',solvedAns&&!sine?green:gold)}
     {q.pts.map(([x,y],i) => (
       <g key={i}>
         <circle cx={x} cy={y} r="11.5" fill={i===2?'#b45309':'#047857'} stroke="white" strokeWidth="2" />
-        <text x={x} y={y+4.5} fill="white" fontSize="13" fontWeight="900" textAnchor="middle">{(sine?'ABC':'ABP')[i]}</text>
+        <text x={x} y={y+4.5} fill="white" fontSize="13" fontWeight="900" textAnchor="middle">{(sine?'ABC':'BCA')[i]}</text>
       </g>
     ))}
   </g>;

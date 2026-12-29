@@ -8,7 +8,7 @@ import { SvgSqrtLabel } from '../../components/SvgSqrtLabel.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { SurveyTriangle } from './SurveyTriangle.jsx';
 import { drawSurvey, surveyReason } from './Level18Questions.js';
 
@@ -87,6 +87,8 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setConceptTip(null);
     pendingNextRef.current = null;
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || solvedAns));
 
   const startGame = () => {
     bagRefs.current = { 0: [], 1: [], 2: [] };
@@ -190,7 +192,7 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       markRetry();
       setWrongLaw(pickedLaw);
       setConceptTip({
-        text: surveyReason(question.scene),
+        text: surveyReason(question),
         id: Date.now()
       });
       setFeedbackAnim('animate-shake');
@@ -235,7 +237,7 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
         tone: 'success',
         canSkip: true,
         skipLabel: completed ? '輕點查看結算 ▸' : '輕點繼續 ▸',
-        node: <span><span className="block">{surveyReason(question.scene)}</span><SqrtText text={question.formula} className="font-serif font-black" /></span>,
+        node: <span><span className="block">{surveyReason(question)}</span><SqrtText text={question.formula} className="font-serif font-black" /></span>,
         id: Date.now()
       });
       pendingNextRef.current = () => {
@@ -252,11 +254,13 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       setWrongOpt(val);
       setConceptTip({
         text: question.scene === 'jeep'
-          ? `外側 30°-30° 等腰 ⇒ 內側斜邊 = ${question.walkDist}m，塔高 h = ${question.walkDist} · sin 60°！`
+          ? question.horizontal
+            ? '從車的位置看，塔底方向是 60° 的鄰邊。用斜邊乘 cos 60°。'
+            : `外側 30°-30° 等腰 ⇒ 內側斜邊 = ${question.walkDist}m，塔高 h = ${question.walkDist} · sin 60°！`
           : question.scene === 'sea_sine'
           ? `正弦定理：BC / sin ${question.angA}° = ${question.ab} / sin ${question.angC}°`
           : question.scene === 'sea_cos'
-          ? `餘弦定理：AB² = ${question.pa}² + ${question.pb}² − 2·${question.pa}·${question.pb}·cos ${question.deg}°`
+          ? question.eqHint
           : `俯角 ${question.targetDep}° ＝ 小船仰角 ${question.targetDep}°，由直角三角形對邊 ${question.towerH}m 求鄰邊水平距離 d！`,
         id: Date.now()
       });
@@ -285,7 +289,7 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           />
 
           <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-cyan-900 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${solvedAns ? 'ring-4 ring-emerald-400/75' : ''}`}>
-            <StagePhaseStrip phase={qPhase} labels={['暗夜燈塔探照燈 • 掃描海面鎖定俯角', '巡航測繪車 • 頂角 → 等腰斜邊 → 塔高', '暗夜海圖群島 • 選定理並隔海測距']} />
+            <StagePhaseStrip phase={qPhase} labels={['暗夜燈塔探照燈 • 掃描海面鎖定俯角', question.horizontal ? '巡航測繪車 • 等腰斜邊 → 水平距離' : '巡航測繪車 • 頂角 → 等腰斜邊 → 塔高', '暗夜海圖群島 • 選定理並隔海測距']} />
 
             {/* 置頂清爽指令列（對齊 Lv.6/9/10/15~17 規格） */}
             <div data-coach="lv18-prompt" className="bg-gradient-to-r from-slate-900 via-cyan-950 to-indigo-950 min-h-[46px] px-3 py-1.5 flex justify-between items-center gap-2 text-white border-b-2 border-cyan-500/60 shrink-0">
@@ -295,7 +299,7 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                   : !targetFound && question.scene === 'jeep'
                   ? `拖曳測繪車向右前進 ${question.walkDist}m，直到仰角升至 60°！`
                   : !targetFound && qPhase === 2
-                  ? '觀察群島已知條件：該啟動「正弦定理」還是「餘弦定理」？'
+                  ? '看海圖的已知邊角，選出能直接求 BC 的定理。'
                   : question.scene === 'searchlight'
                   ? `已鎖定小船！求小船離燈塔底的水平距離 d`
                   : question.scene === 'jeep'
@@ -303,10 +307,10 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                       ? '步驟 ①：依外角定理（60° = 30° + 頂角），選出外側三角形頂角！'
                       : p1Step === 2
                       ? `步驟 ②：外側 30° = 30°（等腰），內側斜邊長等於多少？`
-                      : `步驟 ③：已知斜邊 ${question.walkDist}m 與仰角 60°，求出高塔高度 h！`)
+                      : `步驟 ③：已知斜邊 ${question.walkDist}m 與仰角 60°，求出${question.horizontal ? '車到塔底的水平距離 d' : '高塔高度 h'}！`)
                   : question.scene === 'sea_sine'
                   ? `已啟動正弦定理！依算式求出島距 BC`
-                  : `已啟動餘弦定理！依算式求出兩島距 AB`}
+                  : `已啟動餘弦定理！依算式求出兩島距 BC`}
               </div>
               <span className="w-6 h-6 inline-flex items-center justify-center shrink-0">
                 <SuccessBadge show={Boolean(solvedAns)} />
@@ -344,13 +348,13 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
               {question.scene === 'jeep' && (
                 <>
                   {!targetFound ? (
-                    <span className="text-xs sm:text-sm font-sans font-bold text-cyan-800 whitespace-nowrap">前進 {question.walkDist}m • 塔高 h =</span>
+                    <span className="text-xs sm:text-sm font-sans font-bold text-cyan-800 whitespace-nowrap">前進 {question.walkDist}m • {question.horizontal ? '水平距離 d' : '塔高 h'} =</span>
                   ) : p1Step === 1 ? (
                     <span className="text-xs sm:text-sm font-sans font-bold text-amber-900 whitespace-nowrap">60° = 30° + 頂角 ⇒ 頂角 =</span>
                   ) : p1Step === 2 ? (
                     <span className="text-xs sm:text-sm font-sans font-bold text-amber-900 whitespace-nowrap">30° = 30°（等腰）⇒ 斜邊 =</span>
                   ) : (
-                    <span className="text-sm sm:text-base font-mono font-black text-cyan-900 whitespace-nowrap">h = {question.walkDist} × sin 60° =</span>
+                    <span className="text-sm sm:text-base font-mono font-black text-cyan-900 whitespace-nowrap">{question.horizontal ? 'd' : 'h'} = {question.walkDist} × {question.horizontal ? 'cos' : 'sin'} 60° =</span>
                   )}
                   <span className={`min-w-[70px] h-[30px] px-2 rounded-xl border-2 inline-flex items-center justify-center font-mono text-sm sm:text-base transition-colors ${
                     solvedAns
@@ -400,7 +404,7 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                       </div>
                     )}
                     <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                      <span>{targetFound ? '⇒ AB =' : '求兩島距 AB ='}</span>
+                      <span>{targetFound ? '⇒ BC =' : '求兩島距 BC ='}</span>
                       <span className={`min-w-[72px] h-[30px] px-2 rounded-xl border-2 inline-flex items-center justify-center font-mono text-sm sm:text-base transition-colors ${
                         solvedAns
                           ? 'border-emerald-500 bg-emerald-100 text-emerald-900'
@@ -557,10 +561,17 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                   <line x1="8" y1="186" x2="332" y2="186" stroke="#64748b" strokeWidth="2.5" />
 
                   {/* 放大版高塔 (290, 32) -> (290, 186) 與直角符號 ∟ */}
-                  <line x1="290" y1="32" x2="290" y2="186" stroke={solvedAns ? '#34d399' : '#38bdf8'} strokeWidth="5.2" strokeLinecap="round" />
+                  <line x1="290" y1="32" x2="290" y2="186" stroke={solvedAns && !question.horizontal ? '#34d399' : '#38bdf8'} strokeWidth="5.2" strokeLinecap="round" />
                   <polyline points="277,186 277,173 290,173" fill="none" stroke="#38bdf8" strokeWidth="2.2" />
                   <circle cx="290" cy="32" r="5" fill="#fde047" />
-                  {solvedAns ? (
+                  {question.horizontal ? (
+                    <g>
+                      <line x1={jeepX} x2="290" y1="186" y2="186" stroke={solvedAns ? '#34d399' : '#7dd3fc'} strokeWidth="4" />
+                      <text x="250" y="211" fill="#7dd3fc" fontSize="14" textAnchor="middle" fontWeight="900">
+                        {solvedAns ? `d = ${solvedAns}m` : 'd = ?'}
+                      </text>
+                    </g>
+                  ) : solvedAns ? (
                     <SvgSqrtLabel x={315} y={110} anchor="middle" baseline="middle" fill="#6ee7b7" stroke="none" text={`${solvedAns}m`} fontSize={14} />
                   ) : (
                     <text x="316" y="114" fill="#7dd3fc" fontSize="14.5" fontWeight="900" textAnchor="middle" className="font-mono">
@@ -738,7 +749,7 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             onDismiss={dismissGuide}
             steps={guideMode === 'manual' ? [
               { desc: 'P0 暗夜燈塔：拖曳金色探照燈照亮小船，依顯影的直角三角形與仰角算出水平船距 d！' },
-              { desc: 'P1 巡航測繪車：拖曳測繪車向右前進至仰角 60°，利用 30°-30° 等腰三角形算出塔高 h！' },
+              { desc: 'P1 巡航測繪車：拖曳測繪車向右前進至仰角 60°，先用等腰三角形找斜邊，再算塔高或水平距離。' },
               { desc: 'P2 海圖群島：先判斷用「正弦」或「餘弦」定理，再依展開的算式選出島距！' }
             ] : !targetFound ? [
               qPhase === 2 ? {
@@ -774,6 +785,7 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={18} practiceSec={practiceSec}
           score={finalScore} baseScore={baseScore} earnedStars={earnedStars}
           correctCount={correctCount} correctedCount={correctedCount} wrongCount={wrongCount} lives={lives}
           progress={progress} targetTotal={starsThreshold[2]} elapsedSec={elapsedSec}

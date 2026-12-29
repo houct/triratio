@@ -8,7 +8,7 @@ import { TriangleAngleArc, TriangleBlueprintBg, TriangleJointDots } from '../../
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { generateLevel6TripleQuestion } from './Level06Questions.js';
 
 const Level06 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
@@ -126,6 +126,8 @@ const Level06 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setWrongEdgeRole(null);
     setConceptTip(null);
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isAutoFlying || solvedOpt));
 
   const startGame = () => {
     clearTimeout(confirmTimerRef.current);
@@ -681,6 +683,7 @@ const Level06 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={6} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

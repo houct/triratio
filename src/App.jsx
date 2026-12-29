@@ -86,11 +86,14 @@ const App = () => {
   const [debugShowLockedColors, setDebugShowLockedColors] = useState(false);
   const [debugPhase, setDebugPhase] = useState(null); // null (自動) | 0 | 1 | 2
   const [debugJumpSeq, setDebugJumpSeq] = useState(0);
-  const [reduceMotion, setReduceMotion] = useState(() => {
-    let saved;
-    try { saved = localStorage.getItem('trig_reduced_motion_v1'); } catch {}
-    return saved == null ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : saved === '1';
-  });
+  const [motionQuery] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
+  const [reduceMotion, setReduceMotion] = useState(motionQuery.matches);
+  useEffect(() => {
+    const syncMotion = () => setReduceMotion(motionQuery.matches);
+    motionQuery.addEventListener('change', syncMotion);
+    syncMotion();
+    return () => motionQuery.removeEventListener('change', syncMotion);
+  }, [motionQuery]);
   const [audioPrefs, setAudioPrefs] = useState(() => audio.getPrefs());
   const anyAudioOn = (!audioPrefs.classroomMode && audioPrefs.bgmEnabled && audioPrefs.bgmVolume > 0)
     || (audioPrefs.sfxEnabled && audioPrefs.sfxVolume > 0);
@@ -700,11 +703,12 @@ const App = () => {
   const gameModeCtxVal = useMemo(() => ({
     isRelaxMode: gameMode === 'free',
     reduceMotion,
+    settingsOpen: showSettingsModal || showStatusModal,
     debugPhase: isDebugMode ? debugPhase : null,
     hasSeenHudLifeGuide,
     markHudLifeGuideSeen,
     getNextLevelForResult
-  }), [gameMode, reduceMotion, isDebugMode, debugPhase, hasSeenHudLifeGuide, markHudLifeGuideSeen, getNextLevelForResult]);
+  }), [gameMode, reduceMotion, showSettingsModal, showStatusModal, isDebugMode, debugPhase, hasSeenHudLifeGuide, markHudLifeGuideSeen, getNextLevelForResult]);
 
   return (
     <GameModeContext.Provider value={gameModeCtxVal}>
@@ -1386,13 +1390,6 @@ const App = () => {
               />
             </div>
 
-            <label className="flex items-center justify-between rounded-2xl bg-indigo-50 p-3 text-sm font-bold text-indigo-950">
-              減少動態效果
-              <input type="checkbox" className="h-5 w-5 accent-indigo-700" checked={reduceMotion} onChange={e => {
-                setReduceMotion(e.target.checked);
-                try { localStorage.setItem('trig_reduced_motion_v1', e.target.checked ? '1' : '0'); } catch {}
-              }} />
-            </label>
             <FullscreenToggleCard />
 
             {ENABLE_CREDITS && (

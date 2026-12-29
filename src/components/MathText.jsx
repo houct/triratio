@@ -2,25 +2,12 @@ import React from 'react';
 
 // ==================== 課本標準帶頂線根式渲染元件 ====================
 const RadicalBox = ({ children }) => (
-  <span className="inline-flex items-stretch leading-none align-baseline mx-[0.04em]">
-    <svg
-      viewBox="0 0 11 20"
-      preserveAspectRatio="none"
-      className="w-[0.62em] shrink-0 overflow-visible self-stretch"
-      aria-hidden="true"
-    >
-      <path
-        d="M 0.8 11.8 L 3.1 10.3 L 5.8 18.2 L 10.6 0.9 L 11.5 0.9"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+  <span className="math-root">
+    <svg viewBox="0 0 11 16" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M .6 9 L 2.9 7.6 L 5.1 14 L 10.6 .88 H 11" fill="none"
+        stroke="currentColor" strokeWidth="1.27" strokeLinejoin="round" />
     </svg>
-    <span className="border-t-[1.5px] border-current pt-[0.08em] px-[0.1em] leading-[1.06] inline-flex items-center">
-      {children}
-    </span>
+    <span>{children}</span>
   </span>
 );
 
@@ -42,7 +29,7 @@ const SqrtText = ({ text, className = '' }) => {
     const coeff = match[1] || '';
     const radicand = match[2] !== undefined ? match[2] : match[3];
     parts.push(
-      <span key={`r-${keyIdx++}`} className="inline-flex items-baseline whitespace-nowrap shrink-0">
+      <span key={`r-${keyIdx++}`} className="inline-block whitespace-nowrap shrink-0">
         {coeff}
         <RadicalBox>{radicand}</RadicalBox>
       </span>
@@ -55,7 +42,7 @@ const SqrtText = ({ text, className = '' }) => {
   if (str.length > 10) {
     return <span className={`inline leading-snug ${className}`}>{parts}</span>;
   }
-  return <span className={`inline-flex items-center whitespace-nowrap gap-0 ${className}`}>{parts}</span>;
+  return <span className={`inline-block whitespace-nowrap ${className}`}>{parts}</span>;
 };
 
 // ==================== 共用定義鏈格式化（不有理化、自動約分與移負號、過渡步驟清晰顯示） ====================
@@ -105,6 +92,14 @@ const formatRatioChain = (funcName, defStr, rawNum, rawDen) => {
 };
 
 // ==================== 共用直式分數渲染元件 ====================
+const FractionStack = ({ numerator, denominator, className = '', barClass = 'bg-current' }) => (
+  <span className={`math-fraction ${className}`}>
+    <span>{numerator}</span>
+    <span className={`w-full h-full rounded-full ${barClass}`} />
+    <span>{denominator}</span>
+  </span>
+);
+
 const FracText = ({ value, size = 'md', barClass = 'bg-current', className = '' }) => {
   const str = String(value ?? '');
   if (!str.includes('/')) {
@@ -121,20 +116,14 @@ const FracText = ({ value, size = 'md', barClass = 'bg-current', className = '' 
     size === 'lg' ? 'text-lg leading-[1.1]' :
     size === 'sm' ? 'text-[11px] sm:text-xs leading-[1.05]' :
     'text-xs sm:text-sm leading-[1.05]';
-  const barCls =
-    size === 'lg' ? 'h-[2px] my-[2px]' :
-    size === 'sm' ? 'h-[1.5px] my-[1px]' :
-    'h-[1.5px] my-[1.5px]';
+
   return (
     <span className={`inline-flex items-center justify-center gap-0.5 font-serif ${className}`}>
       {isNeg && <span className={size === 'lg' ? 'text-lg font-black' : 'text-xs font-black'}>−</span>}
-      <span className={`inline-flex flex-col items-center justify-center ${textCls}`}>
-        <span className="px-0.5"><SqrtText text={num} /></span>
-        <span className={`w-full rounded-full ${barCls} ${barClass}`} />
-        <span className="px-0.5"><SqrtText text={den} /></span>
-      </span>
+      <FractionStack className={textCls} barClass={barClass}
+        numerator={<SqrtText text={num} />} denominator={<SqrtText text={den} />} />
     </span>
   );
 };
 
-export { FracText, SqrtText, formatRatioChain };
+export { FractionStack, FracText, SqrtText, formatRatioChain };

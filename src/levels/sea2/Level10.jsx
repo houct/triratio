@@ -10,7 +10,7 @@ import { SqrtText, formatRatioChain } from '../../components/MathText.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { assignmentFor, generateLevel10Question } from './Level10Questions.js';
 
 // ==================== 第 10 關組件：星象羅盤師（Lv.7 轉角 ＋ Lv.10 貼邊填定義） ====================
@@ -45,6 +45,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
   const [activeRatioSlot, setActiveRatioSlot] = useState({ idx: 0, part: 'num' });
   const [wrongRatioIdx, setWrongRatioIdx] = useState(null);
 
+  const [axisReply, setAxisReply] = useState('');
   const [isLockedSuccess, setIsLockedSuccess] = useState(false);
   const [feedbackAnim, setFeedbackAnim] = useState('');
   const [conceptTip, setConceptTip] = useState(null);
@@ -150,6 +151,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
   }, [gameState, question]);
 
   const nextQuestion = (curProg) => {
+    setAxisReply('');
     clearAutoRotate();
     const phase = curProg >= starsThreshold[1] ? 2 : curProg >= starsThreshold[0] ? 1 : 0;
     const q = generateLevel10Question(phase, bagRef.current);
@@ -170,6 +172,8 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
     pendingNextRef.current = null;
     setConceptTip(null);
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isAutoRotating || isLockedSuccess));
 
   const startGame = (order = pickOrder) => {
     setPickOrder(order);
@@ -737,7 +741,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                         <g
                           data-coach={stage === 'assign' ? 'lv11-assign-y' : undefined}
                           transform={`translate(${xPos}, ${yPos})`}
-                          className={`animate-lv10-fade ${stage === 'define' ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+                          className="animate-lv10-fade cursor-pointer"
                           onClick={(e) => handleTagClick(e, 'y')}
                         >
                           <rect x="-50" y="-24" width="100" height="48" fill="transparent" />
@@ -789,7 +793,19 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                   }`}
                 >
                   {isLockedSuccess
-                    ? '✓ 雙比值完成！輕點畫板繼續 ▸'
+                    ? question.xNum === 0
+                      ? axisReply || <div className="flex items-center gap-2">
+                          <span>加問 · tan {question.targetAngle}° ＝</span>
+                          {['0', '無定義'].map(answer => (
+                            <button type="button" key={answer} className="h-10 min-w-[44px] px-2 bg-emerald-800 rounded-lg text-white"
+                              onClick={e => {
+                                e.stopPropagation();
+                                setAxisReply((answer === '0' ? '再看分母。' : '答對了！') + 'x = 0，y/x 無定義。點一下繼續');
+                              }}>{answer}</button>
+                          ))}
+                        </div>
+                      : question.yNum === 0 ? 'y = 0 且 x ≠ 0，所以 tan θ = 0。輕點繼續 ▸'
+                      : '✓ 雙比值完成！輕點畫板繼續 ▸'
                     : stage === 'rotate'
                     ? (isAutoRotating ? `✨ 正在旋轉終邊至 ${question.targetAngle}°…` :
                       <AngleSteps onStep={stepAngle} disabled={isDragging}>
@@ -805,6 +821,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={10} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

@@ -16,19 +16,26 @@ const LV18_SURVEY_POOLS = {
   2: [
     { id: 'm2_1', scene: 'sea_sine', law: 'sine', ab: '100', angA: 45, angC: 30, ans: '100√2', opts: ['50√2', '100', '100√2', '100√3'], eqHint: 'BC / sin 45° = 100 / sin 30°', formula: '正弦測距：BC / sin 45° = 100 / sin 30° ⇒ BC = 100√2 m' },
     { id: 'm2_2', scene: 'sea_sine', law: 'sine', ab: '60', angA: 60, angC: 30, ans: '60√3', opts: ['30√3', '60', '60√2', '60√3'], eqHint: 'BC / sin 60° = 60 / sin 30°', formula: '正弦測距：BC / sin 60° = 60 / sin 30° ⇒ BC = 60√3 m' },
-    { id: 'm2_3', scene: 'sea_cos', law: 'cos', pa: 30, pb: 50, deg: 120, ans: '70', opts: ['60', '70', '80', '10√19'], eqHint: 'AB² = 30² + 50² − 2·30·50·cos 120°', formula: '餘弦測距：AB² = 900 + 2500 + 1500 = 4900 ⇒ AB = 70 m' },
-    { id: 'm2_4', scene: 'sea_cos', law: 'cos', pa: 50, pb: 80, deg: 60, ans: '70', opts: ['60', '70', '75', '90'], eqHint: 'AB² = 50² + 80² − 2·50·80·cos 60°', formula: '餘弦測距：AB² = 2500 + 6400 − 4000 = 4900 ⇒ AB = 70 m' }
-  ].map(surveyTriangle)
+    { id: 'm2_3', scene: 'sea_cos', law: 'cos', pa: 30, pb: 50, deg: 120, ans: '70', opts: ['60', '70', '80', '10√19'] },
+    { id: 'm2_4', scene: 'sea_cos', law: 'cos', pa: 30, pb: 50, deg: 60, ans: '10√19', opts: ['60', '70', '40', '10√19'] },
+    { id: 'm2_5', scene: 'sea_cos', law: 'cos', pa: 30, pb: 40, deg: 90, ans: '50', opts: ['50', '60', '70', '10√19'] }
+  ].map(item => {
+    if (item.law === 'sine') return surveyTriangle(item);
+    const { pa, pb, deg, ans } = item;
+    const eqHint = `BC² = ${pa}² + ${pb}² − 2·${pa}·${pb}·cos ${deg}°`;
+    const square = Math.round(pa*pa + pb*pb - 2*pa*pb*Math.cos(deg*Math.PI/180));
+    return surveyTriangle({ ...item, eqHint, formula: `BC² = ${square}，所以 BC = ${ans} m。` });
+  })
 };
 
 export { LV18_SURVEY_POOLS };
 
-export function surveyReason(scene) {
+export function surveyReason({ scene, horizontal }) {
   switch (scene) {
     case 'searchlight': return '已知塔高和俯角，用正切求水平距離。';
-    case 'jeep': return '先用等腰三角形求斜邊，再用正弦求塔高。';
+    case 'jeep': return horizontal ? '等腰三角形給出斜邊，水平距離是仰角的鄰邊。' : '先用等腰三角形求斜邊，再用正弦求塔高。';
     case 'sea_sine': return '已知對邊 AB 和對角 C，用正弦定理。';
-    case 'sea_cos': return '已知 PA、PB 和夾角 P，用餘弦定理。';
+    case 'sea_cos': return '已知 AB、AC 和夾角 A，用餘弦定理。';
   }
 }
 
@@ -40,6 +47,12 @@ export function drawSurvey(phase, bags) {
       ? shuffle(['sine', 'cos'].map(law => shuffle(pool.filter(q => q.law === law))[0]))
       : shuffle(pool);
   }
-  const q = bags[phase].shift();
+  let q = bags[phase].shift();
+  // 巡航第二題保留等腰推理，改求停車點到塔底的水平距離。
+  if (phase === 1 && bags[phase].length === 1) {
+    const d = q.walkDist;
+    q = { ...q, horizontal: true, ans: String(d/2), opts: q.hypOpts,
+      formula: `車到塔底的距離 d = ${d} × cos 60° = ${d/2} m。` };
+  }
   return { ...q, phase, shuffledOpts: shuffle(q.opts), shuffledHypOpts: shuffle(q.hypOpts ?? []) };
 }

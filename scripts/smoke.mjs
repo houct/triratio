@@ -257,8 +257,13 @@ async function checkWideLayout() {
           const r = el.getBoundingClientRect();
           return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 80 && r.bottom <= innerHeight;
         });
-      }, level === 5 ? 9 : 12);
+      }, level === 5 ? 9 : 13); // 第 13 關另有閘門上的「檢查一區」。
       assert.equal(await keys.count(), level === 5 ? 9 : 12);
+      if (level === 13) {
+        await board.getByRole('button', { name: '檢查一區' }).click();
+        await board.getByRole('status').filter({hasText:'先忽略正負號'}).waitFor();
+        await page.getByLabel('剩餘愛心 3').waitFor();
+      }
       await page.setViewportSize({ width: 844, height: 390 });
     }
     if ([10,14,18].includes(level)) {
@@ -360,18 +365,28 @@ async function checkSimpleMap() {
 async function checkPreferences() {
   const page = await openGame({ saveData: true, deviceScaleFactor: 3 });
   const previous = { bgmEnabled: true, bgmVolume: 0.35, sfxEnabled: false, sfxVolume: 0.65 };
-  await page.evaluate(prefs => localStorage.setItem('trig_audio_prefs_v1', JSON.stringify(prefs)), previous);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(prefs => {
+    localStorage.setItem('trig_audio_prefs_v1', JSON.stringify(prefs));
+    localStorage.setItem('trig_reduced_motion_v1', '1');
+  }, previous);
   await page.reload();
   const open = page.getByLabel('聲音細部設定');
   const classroom = page.getByLabel('教室模式', { exact: true });
-  const reduced = page.getByLabel('減少動態效果');
   await open.click();
+  assert.equal(await page.getByLabel('減少動態效果').count(), 0);
+  await page.locator('[data-motion="full"]').waitFor();
   assert.ok(!await classroom.isChecked());
   await classroom.check();
-  await reduced.check();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('[data-motion="reduced"]').waitFor();
+  await page.evaluate(() => localStorage.setItem('trig_reduced_motion_v1', '0'));
   await page.reload();
   await open.click();
-  assert.ok(await classroom.isChecked() && await reduced.isChecked());
+  await page.locator('[data-motion="reduced"]').waitFor();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.locator('[data-motion="full"]').waitFor();
+  assert.ok(await classroom.isChecked());
   assert.ok(await page.getByLabel('背景音樂音量').isDisabled());
   await classroom.uncheck();
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.trig_audio_prefs_v1)), { ...previous, classroomMode: false });
@@ -383,7 +398,7 @@ async function checkPreferences() {
   const ratio = await canvas.evaluate(el => el.width / el.clientWidth);
   assert.ok(ratio <= 1.25 && ratio >= 0.99, '省流量模式繪圖倍率 ' + ratio);
   await page.close();
-  console.log('舊聲音偏好、教室模式、減少動態及高像素密度省流量模式通過');
+  console.log('舊聲音偏好、教室模式、系統動態偏好切換及高像素密度省流量模式通過');
 }
 
 async function checkSaves() {

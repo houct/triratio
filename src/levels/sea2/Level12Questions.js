@@ -7,7 +7,7 @@ const LV12_REFS = [20, 30, 40, 50, 60, 70];
 const buildLevel12Deck = () => {
   // 每個 Phase 固定 3 題（2 題正角異象限：1 正值＋1 負值；1 題負角 1/4 圈 -20°~-70°），且同階段 3 題參考銳角互不重複
   const makeAngle = (quad, refDeg, isNeg) => {
-    if (isNeg) return -refDeg; // 負角 1/4 圈 (-90°, 0°)：第 IV 象限 (-θ)
+    if (isNeg) return quad === 3 ? -180 + refDeg : -refDeg;
     return quad === 2 ? 180 - refDeg : quad === 3 ? 180 + refDeg : 360 - refDeg;
   };
 
@@ -25,7 +25,7 @@ const buildLevel12Deck = () => {
     { phase: 0, func: 'sin', posQuad: 2, negQuads: [3, 4] },
     // P1: cos（正角：第 IV 象限正值 ＋ 第 II/III 象限負值；負角：第 IV 象限 -θ）
     { phase: 1, func: 'cos', posQuad: 4, negQuads: [2, 3] },
-    // P2: tan（正角：第 III 象限正值 ＋ 第 II/IV 象限負值；負角：第 IV 象限 -θ）
+    // P2: tan（正角：第 III 象限正值 ＋ 第 II/IV 象限負值；負角：第 III 象限 −180° + θ）
     { phase: 2, func: 'tan', posQuad: 3, negQuads: [2, 4] }
   ];
 
@@ -37,7 +37,7 @@ const buildLevel12Deck = () => {
     const rawItems = shuffle([
       { quad: posQuad, refDeg: r1, isNeg: false },
       { quad: negQuad, refDeg: r2, isNeg: false },
-      { quad: 4, refDeg: r3, isNeg: true }
+      { quad: phase === 2 ? 3 : 4, refDeg: r3, isNeg: true }
     ]);
 
     rawItems.forEach((item, idx) => {
@@ -51,9 +51,11 @@ const buildLevel12Deck = () => {
       const otherRefs = LV12_REFS.filter(r => r !== refDeg);
       const initRef = otherRefs[Math.floor(Math.random() * otherRefs.length)];
       const initSign = LV12_SIGNS[Math.floor(Math.random() * LV12_SIGNS.length)];
-      const axisAnchor = item.isNeg ? '0°' : (quad === 2 || quad === 3 ? '180°' : '360°');
+      const axisAnchor = item.isNeg ? (quad === 3 ? '−180°' : '0°') : (quad === 2 || quad === 3 ? '180°' : '360°');
       const rhsSign = isPos ? '' : '−';
-      const formulaText = item.isNeg
+      const formulaText = item.isNeg && quad === 3
+        ? `tan(${deg}°) = tan ${std}° = tan ${refDeg}°`
+        : item.isNeg
         ? `${func}(−θ) = ${rhsSign}${func} θ`
         : quad === 2
         ? `${func}(180° − θ) = ${rhsSign}${func} θ`

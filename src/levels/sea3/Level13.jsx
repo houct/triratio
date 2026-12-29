@@ -10,8 +10,8 @@ import { FracText } from '../../components/MathText.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
-import { LV13_QUAD_LAYOUT, LV13_QUAD_ROMAN, LV13_QUAD_SIGN_HINT, generateLevel13Question, canUnlock } from './Level13Questions.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { LV13_QUAD_LAYOUT, LV13_QUAD_ROMAN, LV13_QUAD_SIGN_HINT, generateLevel13Question, canUnlock, reviewZone } from './Level13Questions.js';
 
 const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
   const { isRelaxMode } = React.useContext(GameModeContext);
@@ -130,6 +130,8 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     }, 920);
   };
 
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || !keypadReady || bombStage === 'unlocking' || bombStage === 'defused'));
+
   const startGame = () => {
     pendingNextRef.current = null;
     bagRef.current = { usedQuads: [], lastQuad: null };
@@ -144,6 +146,7 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   // 三區皆對瞬間自動觸發「兩段式電影氣閘開門」（零扣心、按錯不提示）
   const checkAutoUnlock = (nextAbs, nextC1, nextC2) => {
     if (!question || bombStage !== 'locked') return;
+    setConceptTip(null);
     if (canUnlock(question, nextAbs, nextC1, nextC2)) {
       if (armingTimerRef.current) {
         clearTimeout(armingTimerRef.current);
@@ -293,7 +296,7 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     if (guideMode === 'manual') {
       return [
         { desc: '在第一區依畢氏三元數選出目標三角比的絕對值。' },
-        { desc: '在第二、三區分別依條件點亮對應象限（田字排列即 II｜I / III｜IV）。' },
+        { desc: '在第二、三區依條件點亮象限。卡住時，點中央「檢查一區」取得提示，不扣心。' },
         { desc: '三區按錯不扣心，也不提示。三區全部正確，氣閘雙門就會自動滑開！' },
         { desc: '氣閘開啟後，對照鍵盤點亮的兩組象限交集判斷正負號，點選（或拖曳）正確 IC 晶片插入左側插槽完成解碼！' }
       ];
@@ -724,8 +727,13 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                     )}
 
                     {/* 中央圓形氣密鎖閥轉盤（解鎖時 360ms 旋轉 180° 轉翠綠並退栓淡出） */}
-                    <div
-                      className={`absolute inset-0 flex flex-col items-center justify-center gap-1.5 transition-all duration-300 z-30 ${
+                    <button type="button" disabled={lockedDone || hatchOpen}
+                      aria-label="檢查一區" onClick={e => {
+                        e.stopPropagation();
+                        if (showGuide) dismissGuide();
+                        setConceptTip({ text: reviewZone(question, selAbs, selCond1, selCond2), id: Date.now() });
+                      }}
+                      className={`absolute inset-0 flex flex-col items-center justify-center gap-1.5 transition-all duration-300 z-30 enabled:pointer-events-auto ${
                         hatchOpen ? 'opacity-0 scale-75' : 'opacity-100 scale-100'
                       }`}
                     >
@@ -747,9 +755,9 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                           ? 'bg-emerald-950/95 border-emerald-400 text-emerald-200'
                           : 'bg-slate-950/95 border-slate-500 text-slate-100'
                       }`}>
-                        {isUnlocking ? '氣閘洩壓解鎖...' : '三區全對開啟'}
+                        {isUnlocking ? '三區正確，解鎖中' : '檢查一區'}
                       </span>
-                    </div>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -862,6 +870,7 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                               key={qNum}
                               type="button"
                               disabled={lockedDone}
+                              aria-pressed={isOn}
                               onClick={(e) => { e.stopPropagation(); panel.onToggle(qNum); }}
                               className={`relative aspect-square w-full rounded-xl border-2 border-b-[3px] font-serif font-black text-sm sm:text-base flex items-center justify-center transition-all ${
                                 isOn
@@ -871,6 +880,7 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                                   : `bg-white border-slate-300 border-b-slate-400 text-slate-800 shadow-sm ${panel.hoverCls} active:translate-y-[1.5px] active:border-b-[2px]`
                               }`}
                             >
+                              {lockedDone && qNum === question.quad && <span className="absolute inset-0 rounded-lg ring-2 ring-amber-400" />}
                               <span>{LV13_QUAD_ROMAN[qNum]}</span>
                             </button>
                           );
@@ -928,6 +938,7 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={13} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

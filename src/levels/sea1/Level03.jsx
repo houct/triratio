@@ -8,8 +8,8 @@ import { TriangleAngleArc, TriangleBlueprintBg } from '../../components/Triangle
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
-import { generateLevel3Question } from './Level03Questions.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { createSidePair, generateLevel3Question } from './Level03Questions.js';
 
 // ==================== 第 3 關組件：未知邊獵人（比例狙擊｜餘命進度制） ====================
 const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
@@ -33,6 +33,7 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
   const containerRef = useRef(null);
   const unknownCircleRef = useRef(null);
+  const sidePairRef = useRef(null);
   const prevKeyRef = useRef('');
   const questionMissedRef = useRef(false);
   const confirmTimerRef = useRef(null);
@@ -52,7 +53,7 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
   const nextQuestion = (curProg) => {
     const phase = curProg >= starsThreshold[1] ? 2 : curProg >= starsThreshold[0] ? 1 : 0;
-    const q = generateLevel3Question(phase, prevKeyRef.current);
+    const q = generateLevel3Question(phase, prevKeyRef.current, curProg, sidePairRef.current);
     prevKeyRef.current = q.questionKey;
     questionMissedRef.current = false;
     setQuestion(q);
@@ -62,10 +63,13 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setConceptTip(null);
   };
 
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || solvedVal));
+
   const startGame = () => {
     clearTimeout(confirmTimerRef.current);
     pendingNextRef.current = null;
     prevKeyRef.current = '';
+    sidePairRef.current = createSidePair();
     questionMissedRef.current = false;
     setFeedbackAnim('');
     setSolvedVal(null);
@@ -110,7 +114,7 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       setFeedbackAnim('animate-correct');
       const { completed, nextProgress } = recordCorrect({ wasMissed: questionMissedRef.current, delayEndMs: null });
       setConceptTip({
-        node: (
+        node: progress === 5 ? <span>{question.work}，所以{question.targetName}為 {opt}。</span> : (
           <span className="inline-flex items-center gap-1.5 font-serif font-black">
             <span>{question.targetFunc}({question.angleName}) =</span>
             <FracText value={`${question.clueNum}/${question.clueDen}`} size="sm" barClass="bg-emerald-900" />
@@ -137,7 +141,7 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       const { gameOver } = recordWrong({ delayEndMs: 480 });
       setWrongBtnKey(opt);
       setWrongHintActive(true);
-      setConceptTip({ text: question.conceptTip, id: Date.now() });
+      setConceptTip({ text: wrongHintActive ? question.work : question.conceptTip, id: Date.now() });
       setFeedbackAnim('animate-shake');
       if (!gameOver) {
         setTimeout(() => { setFeedbackAnim(''); setWrongBtnKey(null); }, 350);
@@ -179,7 +183,7 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           />
 
           <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-indigo-950 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${solvedVal ? 'ring-4 ring-emerald-400/75' : ''}`}>
-            <StagePhaseStrip phase={progress >= starsThreshold[1] ? 2 : progress >= starsThreshold[0] ? 1 : 0} labels={['3-4-5 比例狙擊 • 固定底角', '多組畢氏對 • 雙角比例切換', '全向旋轉 • 綜合未知邊狙擊']} />
+            <StagePhaseStrip phase={progress >= starsThreshold[1] ? 2 : progress >= starsThreshold[0] ? 1 : 0} labels={['3-4-5 比例狙擊 • 固定底角', '多組畢氏對 • 雙角比例切換', progress === 5 ? '同圖換邊 • 用畢氏定理補第三邊' : '全向旋轉 • 綜合未知邊狙擊']} />
             <div data-coach="lv3-clue" className="bg-gradient-to-r from-indigo-600 to-blue-700 py-2 px-3.5 flex items-center justify-between gap-2 text-white border-b-2 border-indigo-800 shrink-0">
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-black bg-white/15 px-2 py-0.5 rounded-lg">線索</span>
@@ -299,6 +303,7 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={3} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

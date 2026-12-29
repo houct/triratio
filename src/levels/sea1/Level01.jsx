@@ -7,7 +7,7 @@ import { TriangleAngleArc, TriangleBlueprintBg, TriangleJointDots } from '../../
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { generateQuestion } from './Level01Questions.js';
 
 // ==================== 第 1 關組件：直角三角神之眼（餘命進度制） ====================
@@ -32,6 +32,7 @@ const Level01 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const { showGuide, guideMode, openGuide, dismissGuide } = useLevelGuide(currentStars, hasSeenGuide, onMarkGuideSeen);
 
   const containerRef = useRef(null);
+  const openingRef = useRef([]);
   const prevTypeRef = useRef('');
   const questionMissedRef = useRef(false);
   const confirmTimerRef = useRef(null);
@@ -60,7 +61,7 @@ const Level01 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const nextQuestion = (curProg) => {
     clearWrongHintTimers();
     const phase = curProg >= starsThreshold[1] ? 2 : curProg >= starsThreshold[0] ? 1 : 0;
-    const q = generateQuestion(phase, prevTypeRef.current);
+    const q = generateQuestion(phase, prevTypeRef.current, openingRef.current);
     prevTypeRef.current = q.targetType;
     questionMissedRef.current = false;
     setQuestion(q);
@@ -71,11 +72,14 @@ const Level01 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setConceptTip(null);
   };
 
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || correctEdgeId));
+
   const startGame = () => {
     clearTimeout(confirmTimerRef.current);
     clearWrongHintTimers();
     pendingNextRef.current = null;
     prevTypeRef.current = '';
+    openingRef.current = [];
     questionMissedRef.current = false;
     setFeedbackAnim('');
     setCorrectEdgeId(null); setWrongBtnKey(null); setWrongHintType(null); setWrongHintFading(false); setConceptTip(null);
@@ -312,6 +316,7 @@ const Level01 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={1} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

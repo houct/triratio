@@ -6,7 +6,7 @@ import { LevelResultScreen } from '../../components/LevelResultScreen.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { generateCoterminalWave, fitStars } from './Level08Questions.js';
 
 const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
@@ -103,6 +103,8 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     bubblesRef.current = w.bubbles;
     setBubbles(w.bubbles);
   }, []);
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || waveCleared || wrongDiagram));
 
   const startGame = () => {
     clearTimeout(waveTimeoutRef.current);
@@ -450,6 +452,9 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                         <text x={wLx} y={wLy} fill="#fca5a5" stroke="#0f172a" strokeWidth="3.5" paintOrder="stroke" fontSize="13" fontWeight="900" textAnchor="middle" dominantBaseline="middle" className="font-mono">{wrongDiagram.wrongAngle}°</text>
                       </svg>
                       <div className="text-xs font-bold text-slate-200 leading-snug">
+                        {(wrongDiagram.baseAngle + wrongDiagram.wrongAngle - 180) % 360 === 0 && (
+                          <div className="text-amber-200">正弦相同，終邊方向不同。</div>
+                        )}
                         相差 <span className="text-red-300 font-mono font-black">{wrongDiagram.diff}°</span>，非 360° 整數倍
                       </div>
                       <div className="text-[11px] font-black text-emerald-300 bg-emerald-500/15 border border-emerald-400/40 rounded-full px-4 py-1 mt-0.5">
@@ -550,6 +555,7 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={8} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

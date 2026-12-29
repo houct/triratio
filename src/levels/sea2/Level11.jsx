@@ -8,7 +8,7 @@ import { FracText } from '../../components/MathText.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
 import { buildFullRunQueue, LV11_DEF_SLOTS, LV11_QUAD_GRID, LV11_QUAD_INFO, buildLv11AngleTip, buildLv11SignTip } from './Level11Questions.js';
 
 const Level11 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
@@ -103,6 +103,8 @@ const Level11 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setSolvedStamp(null);
     pendingNextRef.current = null;
   };
+
+  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isTransitioning || solvedStamp));
 
   const startGame = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -262,7 +264,7 @@ const Level11 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       if (qKey === question.ans) {
         completeCurrentQuestion(qKey);
       } else {
-        triggerWrong(qKey, `請點選或滑入同時被青色 ① 與洋紅 ② 重疊的金色交集象限（第 ${LV11_QUAD_INFO[question.ans].roman} 象限）！`);
+        triggerWrong(qKey, `第 ${LV11_QUAD_INFO[qKey].roman} 象限不符合${question.cond1.quads.includes(qKey) ? '② ' + question.cond2.text : '① ' + question.cond1.text}，找出兩色重疊的象限。`);
       }
       return;
     }
@@ -1058,6 +1060,7 @@ const Level11 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
+          levelId={11} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

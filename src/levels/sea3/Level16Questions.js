@@ -86,7 +86,7 @@ const LV16_SINE_P1 = [
       { v: 2, deg: '50°', ok: true },
       { v: 0, deg: '65°', ok: false }
     ],
-    hintEdge: 'b 的對角（右角）未知喔！請選有對角 50° 的底邊 10！',
+    hintEdge: '邊 b 的長度未標出。請選有對角 50° 的底邊 10！',
     hintAngle: '65° 正對的是右側未知邊，請選底邊 10 的對角 50°！',
     formula: '底邊 10 與頂角 50° 互為對邊對角 ⇒ 10 / sin 50° = 2R'
   }
@@ -104,7 +104,7 @@ const LV16_SINE_P2 = [
     askLabel: 'R',
     ans: '6',
     opts: ['3', '6', '12', '6√2'],
-    hintEdge: '底邊 7 沒有對角，請選與 30° 正對的邊 6！',
+    hintEdge: '底邊 7 的對角度數未標出，請選與 30° 正對的邊 6！',
     formula: '6 / sin 30° = 12 = 2R ⇒ 外接圓半徑 R = 6'
   },
   {
@@ -228,7 +228,7 @@ const LV16_SINE_P0_EXPLORE = [
     aLabel: '6',
     twoRLabel: '12',
     initTheta: 95,
-    formula: '圓周角 A = 30° 恆不變！拉成直徑 2R 時成直角三角形 ⇒ sin 30° = 6 / 2R ⇒ 6 / sin 30° = 2R！'
+    formula: 'A 在圖示的同一段弧上移動，∠A 保持 30°。拉成直徑後，sin 30° = 6 / 2R。'
   },
   {
     id: 'se0_2',
@@ -237,7 +237,7 @@ const LV16_SINE_P0_EXPLORE = [
     aLabel: '6√2',
     twoRLabel: '12',
     initTheta: 90,
-    formula: '無論 A 移到圓周哪裡，∠A 永遠是 45°！過圓心成直徑 2R 時 ⇒ 6√2 / sin 45° = 2R！'
+    formula: 'A 留在這段弧上，∠A 保持 45°。換到弦的另一側則為 135°，兩角正弦相等。'
   }
 ];
 
