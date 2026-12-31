@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { audio } from '../core/AudioEngine.js';
 import { GameModeContext } from '../core/GameContext.js';
 import { StarBadge } from './Feedback.jsx';
-import { LessonReview } from './LessonReview.jsx';
 
 const ResultStarsShowcase = ({ earnedStars = 0, perfect = true }) => {
   const [litCount, setLitCount] = useState(0);
@@ -64,8 +63,6 @@ const ResultStarsShowcase = ({ earnedStars = 0, perfect = true }) => {
 };
 
 const LevelResultScreen = ({
-  levelId,
-  practiceSec = 0,
   score,
   baseScore = 0,
   earnedStars = 0,
@@ -90,7 +87,6 @@ const LevelResultScreen = ({
   onBackToMap
 }) => {
   const { isRelaxMode, getNextLevelForResult } = React.useContext(GameModeContext);
-  const [reviewOpen, setReviewOpen] = useState(false);
   const relaxActive = isRelaxMode && !isDojo;
   const isLivesMode = lives !== undefined;
   const bonusScore = isLivesMode ? (lifeBonus + speedBonus) : Math.max(0, score - baseScore);
@@ -136,16 +132,10 @@ const LevelResultScreen = ({
   );
 
   if (isLivesMode) {
-    const review = reviewOpen && (
-      <LessonReview levelId={levelId} practiceSec={Math.min(practiceSec, elapsedSec)}
-        elapsedSec={elapsedSec} onClose={() => setReviewOpen(false)} />
-    );
     const perfect = correctedCount === 0 && wrongCount === 0;
     const outOfLives = !relaxActive && lives <= 0;
     return (
-      <>
-      {review}
-      <div style={reviewOpen ? { display: 'none' } : undefined} className="trial-result flex-1 my-3 bg-white/95 rounded-3xl border-4 border-indigo-950 p-4 shadow-2xl flex flex-col justify-between items-center text-center animate-jelly overflow-y-auto no-scrollbar">
+      <div className="trial-result flex-1 my-3 bg-white/95 rounded-3xl border-4 border-indigo-950 p-4 shadow-2xl flex flex-col justify-between items-center text-center animate-jelly overflow-y-auto no-scrollbar">
         <div className="w-full">
           <div className={`text-xs font-black uppercase tracking-widest mb-1 ${outOfLives ? 'text-rose-600' : accentClass}`}>
             {relaxActive
@@ -208,10 +198,7 @@ const LevelResultScreen = ({
           </div>
           <section aria-label="本次作答紀錄" className="w-full mb-1.5 rounded-xl bg-slate-50 px-2.5 py-2 border border-slate-200">
             <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-              {levelId ? (
-                <button type="button" className="relative text-indigo-800 font-black after:absolute after:-inset-y-3 after:inset-x-0"
-                  onClick={() => setReviewOpen(true)}>換題練習 ▸</button>
-              ) : <span>本次完成 {correctCount} {unitLabel}</span>}
+              <span>本次完成 {correctCount} {unitLabel}</span>
               <span>{correctCount ? '首次答對率 ' + Math.round(firstTry / correctCount * 100) + '%' : '尚未完成'}</span>
             </div>
             <div className="flex h-1.5 my-1.5 rounded-full bg-slate-200 overflow-hidden" aria-hidden="true">
@@ -227,7 +214,6 @@ const LevelResultScreen = ({
           {renderActionButtons()}
         </div>
       </div>
-      </>
     );
   }
 

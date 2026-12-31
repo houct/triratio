@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { FracText, SqrtText } from '../components/MathText.jsx';
+import { SvgSqrtLabel } from '../components/SvgSqrtLabel.jsx';
 import { audio } from '../core/AudioEngine.js';
 
 // ==================== 知識聖所 3：解三角形聖典 Modal（對應第三聖域 Lv.13～Lv.18 共 6 頁互動圖解） ====================
@@ -32,15 +33,16 @@ const Shrine3TriangleCodexModal = ({ open, onClose }) => {
   const formatPolarCoord = (r, deg, axis) => {
     const d = ((deg % 360) + 360) % 360;
     const half = r / 2;
+    const longLeg = half === 1 ? '√3' : half + '√3';
     const tableCos = {
-      0: `${r}`, 30: `${half}√3`, 60: `${half}`, 90: '0',
-      120: `-${half}`, 150: `-${half}√3`, 180: `-${r}`, 210: `-${half}√3`,
-      240: `-${half}`, 270: '0', 300: `${half}`, 330: `${half}√3`
+      0: `${r}`, 30: longLeg, 60: `${half}`, 90: '0',
+      120: `-${half}`, 150: '-' + longLeg, 180: `-${r}`, 210: '-' + longLeg,
+      240: `-${half}`, 270: '0', 300: `${half}`, 330: longLeg
     };
     const tableSin = {
-      0: '0', 30: `${half}`, 60: `${half}√3`, 90: `${r}`,
-      120: `${half}√3`, 150: `${half}`, 180: '0', 210: `-${half}`,
-      240: `-${half}√3`, 270: `-${r}`, 300: `-${half}√3`, 330: `-${half}`
+      0: '0', 30: `${half}`, 60: longLeg, 90: `${r}`,
+      120: longLeg, 150: `${half}`, 180: '0', 210: `-${half}`,
+      240: '-' + longLeg, 270: `-${r}`, 300: '-' + longLeg, 330: `-${half}`
     };
     return axis === 'x' ? tableCos[d] : tableSin[d];
   };
@@ -590,19 +592,18 @@ const Shrine3TriangleCodexModal = ({ open, onClose }) => {
                     {/* 邊長標籤 */}
                     <text x="164" y="137" textAnchor="middle" fontSize="12" fontWeight="900" fill="#0369a1">b = 4</text>
                     <text
-                      x={(106 + cosBx) / 2 - 15}
+                      x={(106 + cosBx) / 2 - 23}
                       y={(120 + cosBy) / 2 + 2}
                       textAnchor="middle" fontSize="12" fontWeight="900" fill="#0369a1"
                     >
                       a = 3
                     </text>
-                    <text
-                      x={(210 + cosBx) / 2 + 17}
-                      y={(120 + cosBy) / 2 - 6}
-                      textAnchor="middle" fontSize="12.5" fontWeight="900" fill="#be123c"
-                    >
-                      c = {COS_CASE.cText}
-                    </text>
+                    <SvgSqrtLabel
+                      x={(210 + cosBx) / 2 + 26}
+                      y={(120 + cosBy) / 2 - 13}
+                      anchor="middle" fontSize={12.5} fill="#be123c" stroke="none"
+                      text={'c = ' + COS_CASE.cText}
+                    />
                     <text x="102" y="137" textAnchor="middle" fontSize="12" fontWeight="900" fill="#b45309">C={cosDeg}°</text>
                   </svg>
                 </div>

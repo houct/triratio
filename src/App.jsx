@@ -703,12 +703,11 @@ const App = () => {
   const gameModeCtxVal = useMemo(() => ({
     isRelaxMode: gameMode === 'free',
     reduceMotion,
-    settingsOpen: showSettingsModal || showStatusModal,
     debugPhase: isDebugMode ? debugPhase : null,
     hasSeenHudLifeGuide,
     markHudLifeGuideSeen,
     getNextLevelForResult
-  }), [gameMode, reduceMotion, showSettingsModal, showStatusModal, isDebugMode, debugPhase, hasSeenHudLifeGuide, markHudLifeGuideSeen, getNextLevelForResult]);
+  }), [gameMode, reduceMotion, isDebugMode, debugPhase, hasSeenHudLifeGuide, markHudLifeGuideSeen, getNextLevelForResult]);
 
   return (
     <GameModeContext.Provider value={gameModeCtxVal}>

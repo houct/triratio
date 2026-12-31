@@ -1,4 +1,5 @@
 import { centerTriangleBoundingBox, computeOutwardMidPt } from '../../utils/geometry.js';
+import { shuffle } from '../../utils/shuffle.js';
 
 // ==================== 第 4 關隨機題目生成器：黃金神殿（三段式密碼輪） ====================
 const SPECIAL_RATIO_MAP = {
@@ -8,7 +9,7 @@ const SPECIAL_RATIO_MAP = {
 };
 const LV4_FUNCS = ['sin', 'cos', 'tan'];
 const LV4_DEGS = [30, 45, 60];
-const LV4_VALS = ['1/2', '√2/2', '√3/2', '√3/3', '1', '√3'];
+export const level4Thresholds = [3, 6, 9];
 
 const buildGoldTriangleData = (deg, func, flip = 1) => {
   const stdAdj = deg === 45 ? 1 : (deg === 30 ? Math.sqrt(3) : 1);
@@ -57,10 +58,9 @@ const buildGoldTriangleData = (deg, func, flip = 1) => {
   const cross = uT_Right.x * uT_Other.y - uT_Right.y * uT_Other.x;
   const sweep = cross > 0 ? 1 : 0;
   const arcPath = `M ${wP1.x} ${wP1.y} L ${arcP1.x} ${arcP1.y} A ${arcRad} ${arcRad} 0 0 ${sweep} ${arcP2.x} ${arcP2.y} Z`;
-  const bisect = {
-    x: wP1.x + (uT_Right.x + uT_Other.x) * 0.5 * (arcRad + 26),
-    y: wP1.y + (uT_Right.y + uT_Other.y) * 0.5 * (arcRad + 26)
-  };
+  // 角度字樣沿角平分線內移，30° 的夾角較窄，需要多留空間。
+  const dx = uT_Right.x + uT_Other.x, dy = uT_Right.y + uT_Other.y;
+  const offset = (deg === 30 ? 124 : 95) / Math.hypot(dx, dy);
 
   const roleMap = {
     sin: { num: 'opp', den: 'hyp' },
@@ -75,63 +75,78 @@ const buildGoldTriangleData = (deg, func, flip = 1) => {
   ].map(e => ({
     ...e,
     role: e.id === roleMap.num ? 'num' : e.id === roleMap.den ? 'den' : 'unused',
-    midPt: computeOutwardMidPt(e.p1, e.p2, centroid, 24)
+    midPt: computeOutwardMidPt(e.p1, e.p2, centroid, 36)
   }));
 
   return {
     pts: { P1: wP1, P2: wP2, P3: wP3 },
     rightAngleSquare,
     arcPath,
-    degLabel: { text: `${deg}°`, x: bisect.x, y: bisect.y + 6 },
+    degLabel: { text: `${deg}°`, x: wP1.x + dx * offset, y: wP1.y + dy * offset + 1 },
     edges
   };
 };
 
-const generateLevel4Question = (phase, forcedVal = null) => {
-  const targetVal = forcedVal || LV4_VALS[Math.floor(Math.random() * LV4_VALS.length)];
-  const validPairs = [];
-  LV4_FUNCS.forEach(f => LV4_DEGS.forEach(d => {
-    if (SPECIAL_RATIO_MAP[`${f}_${d}`] === targetVal) validPairs.push({ f, d });
-  }));
+const pick = items => items[Math.floor(Math.random() * items.length)];
+const pairs = LV4_FUNCS.flatMap(func => LV4_DEGS.map(deg => ({
+  func, deg, value: SPECIAL_RATIO_MAP[`${func}_${deg}`]
+})));
 
-  // 統一單鎖過關；對雙解數值隨機混入「指定函數(優先 cos)」或「指定角度」單輪鎖定
-  let lockType = 'none';
-  let lockedFunc = null;
-  let lockedDeg = null;
-  if (validPairs.length > 1) {
-    const r = Math.random();
-    if (r < 0.55) {
-      lockType = 'func';
-      const cosPair = validPairs.find(p => p.f === 'cos');
-      const picked = (cosPair && Math.random() < 0.78) ? cosPair : validPairs[Math.floor(Math.random() * validPairs.length)];
-      lockedFunc = picked.f;
-    } else if (phase >= 1 && r < 0.78) {
-      lockType = 'deg';
-      const picked = validPairs[Math.floor(Math.random() * validPairs.length)];
-      lockedDeg = picked.d;
-    }
-  }
+function fitsLock(q, func, deg) {
+  return (!q.lockedFunc || q.lockedFunc === func) && (!q.lockedDeg || q.lockedDeg === deg);
+}
 
-  // 確保初始轉輪組合必為錯誤等式，且鎖定輪直接停在指定值
-  let initFunc = lockedFunc || LV4_FUNCS[0];
-  let initDeg = lockedDeg || LV4_DEGS[0];
-  for (let guard = 0; guard < 24; guard++) {
-    if (!lockedFunc) initFunc = LV4_FUNCS[Math.floor(Math.random() * LV4_FUNCS.length)];
-    if (!lockedDeg) initDeg = LV4_DEGS[Math.floor(Math.random() * LV4_DEGS.length)];
-    if (SPECIAL_RATIO_MAP[`${initFunc}_${initDeg}`] !== targetVal) break;
-  }
-
+function makeQuestion(step, lockedVal, { lockedFunc = null, lockedDeg = null, followUp = null } = {}) {
+  const phase = Math.floor(step / 3);
+  const lock = { lockedFunc, lockedDeg };
+  // 直接排除所有正解，再抽起始位置。雙解題也不會一開始就對齊。
+  const start = pick(pairs.filter(p => p.value !== lockedVal && fitsLock(lock, p.func, p.deg)));
   return {
-    questionKey: `${targetVal}_${lockType}_${lockedFunc || lockedDeg || 'free'}`,
-    phase,
-    lockedVal: targetVal,
-    lockType,
-    lockedFunc,
-    lockedDeg,
-    initFunc,
-    initDeg,
-    flip: phase === 0 ? 1 : (Math.random() > 0.5 ? 1 : -1)
+    step, phase, lockedVal, lockedFunc, lockedDeg, followUp,
+    lockType: lockedFunc ? 'func' : lockedDeg ? 'deg' : 'none',
+    initFunc: start.func, initDeg: start.deg,
+    flip: phase === 0 ? 1 : pick([1, -1])
   };
-};
+}
 
-export { LV4_DEGS, LV4_FUNCS, LV4_VALS, SPECIAL_RATIO_MAP, buildGoldTriangleData, generateLevel4Question };
+function complementaryQuestion(q, func, deg) {
+  const otherFunc = func === 'sin' ? 'cos' : 'sin';
+  // 兩個 45° 共用同一角度，只能固定函數。第 6 題優先固定角度。
+  const lockFunction = deg === 45 || (q.followUp !== 5 && Math.random() < 0.5);
+  const lock = lockFunction ? { lockedFunc: otherFunc } : { lockedDeg: 90 - deg };
+  return makeQuestion(q.followUp, q.lockedVal, lock);
+}
+
+export function createLevel4Round(startStep = 0) {
+  const [a, b, c] = shuffle(['1/2', '√2/2', '√3/2']);
+  // 索引由 0 起算。第 2、3、5 題開鎖後才決定第 6、7、8 題。
+  const deck = [
+    makeQuestion(0, '1', { lockedFunc: 'tan' }),
+    makeQuestion(1, a, { followUp: 5 }),
+    makeQuestion(2, b, { followUp: 6 }),
+    makeQuestion(3, '√3', { lockedDeg: 60 }),
+    makeQuestion(4, c, { followUp: 7 }),
+    null, null, null,
+    makeQuestion(8, '√3/3')
+  ];
+
+  function unlock(step, func, deg) {
+    const q = deck[step];
+    if (!q || !fitsLock(q, func, deg) || SPECIAL_RATIO_MAP[`${func}_${deg}`] !== q.lockedVal) return false;
+    if (q.followUp !== null) {
+      deck[q.followUp] = complementaryQuestion(q, func, deg);
+    }
+    return true;
+  }
+
+  // 開發模式可直接從第 4 或 7 題進入，只補齊已略過的自由題。
+  for (let step = 0; step < startStep; step++) {
+    const q = deck[step];
+    if (q.followUp === null) continue;
+    const answer = pick(pairs.filter(p => p.value === q.lockedVal));
+    unlock(step, answer.func, answer.deg);
+  }
+  return { deck, unlock };
+}
+
+export { LV4_DEGS, LV4_FUNCS, SPECIAL_RATIO_MAP, buildGoldTriangleData };

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfettiOverlay } from '../components/ConfettiOverlay.jsx';
 import { audio } from '../core/AudioEngine.js';
-import { ENABLE_CREDITS, THANKS_CENTER, DESIGN_TEAM } from '../core/config.js';
+import { ENABLE_CREDITS, DESIGN_TEAM } from '../core/config.js';
 import { HEX_NODES_3D } from '../data/mapLayout.js';
 import { PUZZLE_PIECES_META } from '../data/puzzles.js';
 import { seas } from '../levels/index.js';
@@ -10,7 +10,6 @@ import { mountMapScene, preloadFireworks } from './MapScene.js';
 const finaleCredits = [
   { label: 'PRODUCTION & INSTRUCTIONAL DESIGN', main: '製作與教學設計', sub: '侯杰材 ／ 國立陽明交大附中', team: DESIGN_TEAM },
   { label: 'VISUAL & MUSICAL TRIBUTE', main: '視覺與音樂致敬', sub: '紀念碑谷 ／ 薩爾達傳說' },
-  { label: 'SPECIAL THANKS', main: '特別感謝', sub: THANKS_CENTER },
   { label: 'SPECIAL THANKS', main: '特別感謝', sub: '完成這趟幾何旅程的你' },
   { label: '', main: '“Thanks for playing my game.”', sub: '—《Ready Player One, 2018》James Halliday', isQuote: true }
 ];
@@ -663,7 +662,7 @@ const ThreeDIslandMap = ({
                   {cur.sub && (
                     <div className="text-[11px] sm:text-xs font-bold tracking-[0.12em] text-amber-100/80 mt-1">
                       {cur.sub}
-                      {cur.team && <div className="mt-1">{cur.team}</div>}
+                      {cur.team && <div className="credits-team mt-1">{cur.team}</div>}
                     </div>
                   )}
                 </div>

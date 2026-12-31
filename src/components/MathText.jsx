@@ -1,12 +1,11 @@
 import React from 'react';
+import { RadicalSign } from './RadicalSign.jsx';
 
 // ==================== 課本標準帶頂線根式渲染元件 ====================
 const RadicalBox = ({ children }) => (
-  <span className="math-root">
-    <svg viewBox="0 0 11 16" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M .6 9 L 2.9 7.6 L 5.1 14 L 10.6 .88 H 11" fill="none"
-        stroke="currentColor" strokeWidth="1.27" strokeLinejoin="round" />
-    </svg>
+  <span className="math-root" role="math" data-squared={children.includes('²') || undefined}
+    aria-label={children.length > 1 && /[+−-]/.test(children) ? '√(' + children + ')' : '√' + children}>
+    <RadicalSign />
     <span>{children}</span>
   </span>
 );
@@ -18,7 +17,7 @@ const SqrtText = ({ text, className = '' }) => {
   }
   const parts = [];
   // 將緊鄰根號前的正負號與係數（如 -2√3、+3√2）綁定在同一不換行群組，避免窄按鈕或標題列把係數與根號拆成兩行；數字根式不吞掉後方單位字母（如 m）
-  const regex = /([+-]?\d*)√(?:\(([^)]+)\)|(\d+|[a-zA-Zθ]+))/g;
+  const regex = /([+−-]?\d*)√(?:\(([^)]+)\)|(\d+|[a-zA-Zθ]+))/g;
   let lastIndex = 0;
   let match;
   let keyIdx = 0;
@@ -26,7 +25,7 @@ const SqrtText = ({ text, className = '' }) => {
     if (match.index > lastIndex) {
       parts.push(<React.Fragment key={`t-${keyIdx++}`}>{str.slice(lastIndex, match.index)}</React.Fragment>);
     }
-    const coeff = match[1] || '';
+    const coeff = match[1].replace('-', '−');
     const radicand = match[2] !== undefined ? match[2] : match[3];
     parts.push(
       <span key={`r-${keyIdx++}`} className="inline-block whitespace-nowrap shrink-0">

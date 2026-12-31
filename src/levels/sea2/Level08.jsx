@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CoachOverlay } from '../../components/CoachOverlay.jsx';
-import { HintBanner, StagePhaseStrip, SuccessBadge } from '../../components/Feedback.jsx';
+import { StagePhaseStrip, SuccessBadge } from '../../components/Feedback.jsx';
 import { CompactStarPills, GameHUD } from '../../components/GameHUD.jsx';
 import { LevelResultScreen } from '../../components/LevelResultScreen.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
-import { generateCoterminalWave, fitStars } from './Level08Questions.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { buildLevel8Deck, fitStars, angleLabel, level8Thresholds as starsThreshold } from './Level08Questions.js';
+import { LinkSummary, MissDiagram, waveTitles } from './Level08Feedback.jsx';
 
 const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
   const { isRelaxMode } = React.useContext(GameModeContext);
-  const starsThreshold = [2, 4, 6];
   const maxLives = 3;
   const healTarget = 3;
   const {
@@ -20,12 +20,12 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, unitLabel: '波', currentStars, onUpdateStars });
 
-  const [waveNum, setWaveNum] = useState(1);
-  const [baseAngle, setBaseAngle] = useState(50);
+  const deckRef = useRef([]);
+  const [wave, setWave] = useState(null);
+  const baseAngle = wave?.baseAngle;
   const [bubbles, setBubbles] = useState([]);
   const [waveCleared, setWaveCleared] = useState(false);
   const [feedbackAnim, setFeedbackAnim] = useState('');
-  const [conceptTip, setConceptTip] = useState(null);
   const [bursts, setBursts] = useState([]);
   const [wrongFlash, setWrongFlash] = useState(false);
   const [wrongDiagram, setWrongDiagram] = useState(null);
@@ -50,12 +50,7 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     return () => observer.disconnect();
   }, [gameState]);
   const { points, size } = useMemo(() => fitStars(bubbles, ...boardSize), [bubbles, boardSize]);
-  const baseBagRef = useRef({ 0: [], 1: [], 2: [] });
   const isLinkingRef = useRef(false);
-  const showGuideRef = useRef(showGuide);
-  useEffect(() => { showGuideRef.current = showGuide; }, [showGuide]);
-
-
   const starsBg = useMemo(() => (
     Array.from({ length: 22 }, (_, i) => ({
       id: i,
@@ -68,12 +63,8 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   ), []);
 
   const bubblesRef = useRef([]);
-  const baseAngleRef = useRef(null);
   const waveErrorsRef = useRef(0);
   const waveLockedRef = useRef(false);
-  const progressRef = useRef(0);
-  const recordWrongRef = useRef(recordWrong);
-  const rafRef = useRef(null);
   const waveTimeoutRef = useRef(null);
   const pendingWaveNextRef = useRef(null);
   const handleWaveConfirmSkip = () => {
@@ -85,34 +76,25 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     fn();
   };
 
-  useEffect(() => { progressRef.current = progress; }, [progress]);
-  useEffect(() => { recordWrongRef.current = recordWrong; }, [recordWrong]);
-
   const spawnNextWave = useCallback((curProg) => {
     setWrongDiagram(null);
     setLinkedUids([]);
     setDragLinePt(null);
     isLinkingRef.current = false;
-    const phase = curProg >= starsThreshold[1] ? 2 : curProg >= starsThreshold[0] ? 1 : 0;
-    const w = generateCoterminalWave(phase, baseAngleRef.current, baseBagRef.current);
-    baseAngleRef.current = w.baseAngle;
+    const w = deckRef.current[curProg];
     waveErrorsRef.current = 0;
     waveLockedRef.current = false;
     setWaveCleared(false);
-    setBaseAngle(w.baseAngle);
+    setWave(w);
     bubblesRef.current = w.bubbles;
     setBubbles(w.bubbles);
   }, []);
 
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || waveCleared || wrongDiagram));
-
   const startGame = () => {
     clearTimeout(waveTimeoutRef.current);
-    baseAngleRef.current = null;
-    baseBagRef.current = { 0: [], 1: [], 2: [] };
-    setWaveNum(1);
+    pendingWaveNextRef.current = null;
+    deckRef.current = buildLevel8Deck();
     setFeedbackAnim('');
-    setConceptTip(null);
     setWrongDiagram(null);
     setBursts([]);
     setWrongFlash(false);
@@ -169,8 +151,6 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
         setBursts(prev => prev.filter(item => item.id !== burstId));
       }, 500);
 
-      setConceptTip(null);
-
       if (remainingCorrect === 0) {
         waveLockedRef.current = true;
         isLinkingRef.current = false;
@@ -182,12 +162,10 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
         setBubbles(bubblesRef.current);
         const confirmDur = 1400;
         const { completed, nextProgress } = recordCorrect({ wasMissed: waveErrorsRef.current > 0, delayEndMs: confirmDur });
-        setConceptTip(null);
         if (!completed) {
           const advanceWaveFn = () => {
             pendingWaveNextRef.current = null;
             setFeedbackAnim('');
-            setWaveNum(w => w + 1);
             spawnNextWave(nextProgress);
           };
           pendingWaveNextRef.current = advanceWaveFn;
@@ -207,13 +185,8 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       const { gameOver } = recordWrong({ delayEndMs: 450 });
       bubblesRef.current = bubblesRef.current.map(b => b.uid === bubble.uid ? { ...b, status: 'wrong' } : b);
       setBubbles(bubblesRef.current);
-      setConceptTip(null);
       if (!gameOver) {
-        setWrongDiagram({
-          baseAngle,
-          wrongAngle: bubble.angle,
-          diff: Math.abs(bubble.angle - baseAngle)
-        });
+        setWrongDiagram(bubble.angle);
       }
       setFeedbackAnim('animate-shake');
       setWrongFlash(true);
@@ -260,11 +233,7 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
   const handleBoardPointerDown = (e) => {
     if (e.isPrimary === false) return;
-    if (wrongDiagram) {
-      audio.sfxClick();
-      setWrongDiagram(null);
-      return;
-    }
+    if (wrongDiagram !== null) return;
     if (waveCleared && pendingWaveNextRef.current) {
       handleWaveConfirmSkip();
       return;
@@ -305,7 +274,7 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     }
   };
 
-  const poppedCorrectCount = bubbles.filter(b => b.isCorrect && b.status === 'linked').length;
+  const linkedAngles = linkedUids.map(id => bubbles.find(b => b.uid === id).angle);
 
   return (
     <div ref={containerRef} className="w-full h-full flex-1 flex flex-col justify-between pt-0.5 pb-1 relative animate-jelly min-h-0">
@@ -340,12 +309,14 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             onOpenGuide={openGuide}
           />
 
-          <div data-lesson="task" className={`flex-1 min-h-0 bg-gradient-to-b from-slate-950 via-indigo-950 to-purple-950 rounded-3xl border-3 border-indigo-950 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${wrongFlash ? 'ring-4 ring-red-500/75' : waveCleared ? 'ring-4 ring-emerald-400/75' : ''}`}>
-            <StagePhaseStrip phase={progress >= starsThreshold[1] ? 2 : progress >= starsThreshold[0] ? 1 : 0} labels={['正角基礎同界星', '負角與大角最小正同界', '多圈大角化簡連線']} />
+          <div data-lesson="task" className={`relative flex-1 min-h-0 bg-gradient-to-b from-slate-950 via-indigo-950 to-purple-950 rounded-3xl border-3 border-indigo-950 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${wrongFlash ? 'ring-4 ring-red-500/75' : waveCleared ? 'ring-4 ring-emerald-400/75' : ''}`}>
+            <StagePhaseStrip phase={wave.phase} labels={starsThreshold.map(() =>
+              '第 ' + wave.number + ' / 6 波 ・ ' + waveTitles[wave.number-1])} />
             <div data-coach="lv8-base" className="bg-slate-900/90 py-2 px-3.5 flex justify-between items-center text-white border-b-2 border-indigo-800/80 shrink-0">
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-black text-fuchsia-300 bg-fuchsia-500/20 border border-fuchsia-400/40 px-2 py-0.5 rounded-lg">基準角</span>
-                <span className="text-2xl font-mono font-black text-amber-300 drop-shadow">{baseAngle}°</span>
+                <span data-lv8-base className="text-2xl font-mono font-black text-amber-300 drop-shadow">{baseAngle}°</span>
+                {Math.abs(baseAngle) === 360 && <span className="text-[10px] text-sky-200 font-bold">{angleLabel(baseAngle)}</span>}
                 <SuccessBadge show={waveCleared} />
               </div>
               <div className="flex items-center gap-1.5">
@@ -353,7 +324,7 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                   <span
                     key={i}
                     className={`w-3.5 h-3.5 rounded-full border-2 transition-all duration-200 ${
-                      i < poppedCorrectCount
+                      i < linkedAngles.length
                         ? 'bg-emerald-400 border-white scale-110 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
                         : 'bg-slate-800 border-slate-500'
                     }`}
@@ -362,6 +333,7 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
               </div>
             </div>
 
+            <LinkSummary number={wave.number} base={baseAngle} angles={linkedAngles} />
             <div data-board="main"
               ref={boardRef}
               data-coach="lv8-board"
@@ -420,53 +392,6 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-emerald-400/15 via-amber-300/10 to-transparent animate-pulse" />
               )}
 
-              {/* 誤連陷阱星：大圖對照單位圓兩條終邊不重合 */}
-              {wrongDiagram && (() => {
-                const bRad = (wrongDiagram.baseAngle * Math.PI) / 180;
-                const wRad = (wrongDiagram.wrongAngle * Math.PI) / 180;
-                const bx = 90 + 50 * Math.cos(bRad);
-                const by = 90 - 50 * Math.sin(bRad);
-                const wx = 90 + 50 * Math.cos(wRad);
-                const wy = 90 - 50 * Math.sin(wRad);
-                const rawDiff = (((wrongDiagram.wrongAngle - wrongDiagram.baseAngle) % 360) + 360) % 360;
-                const minSep = Math.min(rawDiff, 360 - rawDiff);
-                const bLabelRad = minSep < 28 ? bRad - 0.22 : bRad;
-                const wLabelRad = minSep < 28 ? wRad + 0.22 : wRad;
-                const bLx = Math.max(28, Math.min(152, 90 + 68 * Math.cos(bLabelRad)));
-                const bLy = Math.max(14, Math.min(166, 90 - 68 * Math.sin(bLabelRad)));
-                const wLx = Math.max(28, Math.min(152, 90 + 68 * Math.cos(wLabelRad)));
-                const wLy = Math.max(14, Math.min(166, 90 - 68 * Math.sin(wLabelRad)));
-                return (
-                  <div className="absolute inset-0 z-30 flex items-center justify-center p-3 bg-slate-950/65 backdrop-blur-sm">
-                    <div className="bg-slate-950/95 border-2 border-red-400/85 rounded-3xl px-4 py-3.5 shadow-2xl flex flex-col items-center gap-2 animate-jelly w-full max-w-[340px] sm:max-w-[420px] text-center">
-                      <div className="text-xs font-black text-red-300">終邊沒有重疊！</div>
-                      <svg viewBox="0 0 180 180" className="w-[200px] h-[200px] sm:w-[268px] sm:h-[268px] shrink-0">
-                        <line x1="16" y1="90" x2="164" y2="90" stroke="rgba(148,163,184,0.35)" strokeWidth="1.4" />
-                        <line x1="90" y1="16" x2="90" y2="164" stroke="rgba(148,163,184,0.35)" strokeWidth="1.4" />
-                        <circle cx="90" cy="90" r="50" fill="none" stroke="rgba(148,163,184,0.35)" strokeWidth="1.5" strokeDasharray="4 3" />
-                        <line x1="90" y1="90" x2={bx} y2={by} stroke="#fde047" strokeWidth="4.5" strokeLinecap="round" />
-                        <circle cx={bx} cy={by} r="5" fill="#fde047" />
-                        <line x1="90" y1="90" x2={wx} y2={wy} stroke="#f87171" strokeWidth="4.5" strokeLinecap="round" strokeDasharray="5 3" />
-                        <circle cx={wx} cy={wy} r="5" fill="#f87171" />
-                        <text x={bLx} y={bLy} fill="#fde047" stroke="#0f172a" strokeWidth="3.5" paintOrder="stroke" fontSize="13" fontWeight="900" textAnchor="middle" dominantBaseline="middle" className="font-mono">{wrongDiagram.baseAngle}°</text>
-                        <text x={wLx} y={wLy} fill="#fca5a5" stroke="#0f172a" strokeWidth="3.5" paintOrder="stroke" fontSize="13" fontWeight="900" textAnchor="middle" dominantBaseline="middle" className="font-mono">{wrongDiagram.wrongAngle}°</text>
-                      </svg>
-                      <div className="text-xs font-bold text-slate-200 leading-snug">
-                        {(wrongDiagram.baseAngle + wrongDiagram.wrongAngle - 180) % 360 === 0 && (
-                          <div className="text-amber-200">正弦相同，終邊方向不同。</div>
-                        )}
-                        相差 <span className="text-red-300 font-mono font-black">{wrongDiagram.diff}°</span>，非 360° 整數倍
-                      </div>
-                      <div className="text-[11px] font-black text-emerald-300 bg-emerald-500/15 border border-emerald-400/40 rounded-full px-4 py-1 mt-0.5">
-                        輕點畫面繼續連線 ▸
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <HintBanner tip={conceptTip} />
-
               {/* 點破星芒爆開與擴散光環 */}
               {bursts.map(burst => (
                 <div key={burst.id} style={{ left: `${burst.x}%`, top: `${burst.y}%` }} className="pointer-events-none absolute z-20">
@@ -502,7 +427,7 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                 return (
                   <div
                     key={b.uid}
-                    data-star=""
+                    data-star={b.status}
                     style={{ left: `${b.x}%`, top: `${b.y}%`, width:size, height:size, fontSize:Math.max(11, Math.floor(size*.215)) }}
                     className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full flex items-center justify-center font-mono font-black border-2 transition-[transform,opacity] duration-200 z-20 ${
                       isLinked
@@ -518,30 +443,16 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                       <span className="absolute top-1.5 left-2.5 w-3.5 h-2 rounded-full bg-white/55 rotate-[-28deg] blur-[0.5px]" />
                     )}
                     <span className="relative z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)]">{b.angle}°</span>
-                    {isLinked && (() => {
-                      const delta = b.angle - baseAngle;
-                      const deltaStr = delta >= 0 ? `+${delta}°` : `${delta}°`;
-                      const isMinPos = b.angle >= 0 && b.angle < 360;
-                      const isMaxNeg = b.angle > -360 && b.angle < 0;
-                      return (
-                        <>
-                          {(isMinPos || isMaxNeg) && (
-                            <span className={`absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap border border-white text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-full shadow-md ${
-                              isMinPos ? 'bg-amber-300' : 'bg-sky-300'
-                            }`}>
-                              {isMinPos ? '最小正同界角' : '最大負同界角'}
-                            </span>
-                          )}
-                          <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap bg-emerald-300 border border-white text-slate-950 text-[10px] font-mono font-black px-2 py-0.5 rounded-full shadow-md">
-                            {deltaStr}
-                          </span>
-                        </>
-                      );
-                    })()}
                   </div>
                 );
               })}
             </div>
+            {wrongDiagram !== null && (
+              <MissDiagram base={baseAngle} angle={wrongDiagram} onDismiss={() => {
+                audio.sfxClick();
+                setWrongDiagram(null);
+              }} />
+            )}
           </div>
           <CoachOverlay
             containerRef={containerRef}
@@ -555,7 +466,6 @@ const Level08 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={8} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

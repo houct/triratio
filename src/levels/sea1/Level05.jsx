@@ -6,8 +6,8 @@ import { LevelResultScreen } from '../../components/LevelResultScreen.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
-import { buildLv5RelationsWave, renderLv5CardLabel } from './Level05Questions.jsx';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { buildLv5RelationsWave, renderLv5CardLabel, renderLv5Solution } from './Level05Questions.jsx';
 
 const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
   const { isRelaxMode } = React.useContext(GameModeContext);
@@ -20,11 +20,8 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     startSession, recordCorrect, recordWrong, finishNow
   } = useLivesLevelSession({ starThresholds: starsThreshold, maxLives, healTarget, unitLabel: '題', currentStars, onUpdateStars });
 
-  const [waveNumber, setWaveNumber] = useState(1);
-  const [leftCards, setLeftCards] = useState([]);
-  const [rightCards, setRightCards] = useState([]);
+  const [{ phase, angle, leftCards, rightCards }, setWave] = useState({ phase: 0, leftCards: [], rightCards: [] });
   const [matchedUids, setMatchedUids] = useState(new Set());
-  const [matchedPairsMap, setMatchedPairsMap] = useState({});
   const [animatingOut, setAnimatingOut] = useState([]);
   const [selLeft, setSelLeft] = useState(null);
   const [selRight, setSelRight] = useState(null);
@@ -38,6 +35,7 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
   const containerRef = useRef(null);
   const missedLeftUidsRef = useRef(new Set());
+  const feedbackTimerRef = useRef(null);
   const waveClearTimerRef = useRef(null);
   const pendingWaveNextRef = useRef(null);
   const handleWaveSkip = () => {
@@ -48,17 +46,18 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     audio.sfxClick();
     fn();
   };
-  useEffect(() => () => clearTimeout(waveClearTimerRef.current), []);
-
+  const cancelFeedback = () => {
+    clearTimeout(feedbackTimerRef.current);
+    clearTimeout(waveClearTimerRef.current);
+    pendingWaveNextRef.current = null;
+  };
+  useEffect(() => cancelFeedback, []);
 
   const spawnNextWave = (curProg) => {
     const phase = curProg >= starsThreshold[1] ? 2 : curProg >= starsThreshold[0] ? 1 : 0;
-    const w = buildLv5RelationsWave(phase);
+    setWave({ phase, ...buildLv5RelationsWave(phase) });
     missedLeftUidsRef.current = new Set();
-    setLeftCards(w.leftCards);
-    setRightCards(w.rightCards);
     setMatchedUids(new Set());
-    setMatchedPairsMap({});
     setAnimatingOut([]);
     setSelLeft(null);
     setSelRight(null);
@@ -69,16 +68,10 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setConceptTip(null);
   };
 
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isProcessing || justMatched));
-
   const startGame = () => {
-    clearTimeout(waveClearTimerRef.current);
-    pendingWaveNextRef.current = null;
-    missedLeftUidsRef.current = new Set();
+    cancelFeedback();
     setFeedbackAnim('');
-    const initProg = startSession();
-    setWaveNumber(initProg >= starsThreshold[1] ? 3 : initProg >= starsThreshold[0] ? 2 : 1);
-    spawnNextWave(initProg);
+    spawnNextWave(startSession());
     audio.init();
   };
 
@@ -122,13 +115,10 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       setFeedbackAnim('animate-correct');
 
       const holdDur = isWaveDone ? 360 : 420;
-      setTimeout(() => {
+      feedbackTimerRef.current = setTimeout(() => {
         setFeedbackAnim('');
         setMatchedUids(nextMatched);
-        setMatchedPairsMap(prev => ({ ...prev, [lCard.uid]: rCard.label }));
         setAnimatingOut([]);
-        setSelLeft(null);
-        setSelRight(null);
         const clearPause = 900;
         const { completed, nextProgress } = recordCorrect({
           wasMissed: cardWasMissed,
@@ -138,13 +128,13 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           audio.sfxBonus();
           const advanceFn = () => {
             pendingWaveNextRef.current = null;
-            setJustMatched(false);
-            setWaveNumber(w => w + 1);
             spawnNextWave(nextProgress);
           };
           pendingWaveNextRef.current = advanceFn;
           waveClearTimerRef.current = setTimeout(advanceFn, clearPause);
-        } else {
+        } else if (!isWaveDone) {
+          setSelLeft(null);
+          setSelRight(null);
           setJustMatched(false);
           setIsProcessing(false);
         }
@@ -163,9 +153,12 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
         ({ gameOver } = recordWrong({ delayEndMs: 420, capPerQuestion: false }));
       }
       setWrongCardUids([lCard.uid, rCard.uid]);
-      setConceptTip({ text: (!alreadyMissedCard && lCard.firstHint) || lCard.tip, id: Date.now() });
+      setConceptTip({
+        uid: lCard.uid, id: Date.now(),
+        node: alreadyMissedCard ? renderLv5Solution(lCard) : lCard.firstHint
+      });
       setFeedbackAnim('animate-shake');
-      setTimeout(() => {
+      feedbackTimerRef.current = setTimeout(() => {
         setFeedbackAnim('');
         setWrongCardUids([]);
         setSelLeft(null);
@@ -180,6 +173,7 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     if (selRight && wrongPairs.has(`${card.uid}|${selRight.uid}`)) return;
     if (selLeft?.uid === card.uid) { audio.sfxClick(); setSelLeft(null); return; }
     audio.sfxSelect();
+    if (conceptTip && conceptTip.uid !== card.uid) setConceptTip(null);
     setSelLeft(card);
     if (selRight) checkPair(card, selRight);
   };
@@ -193,7 +187,7 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     if (selLeft) checkPair(selLeft, card);
   };
 
-  const phaseLabel = progress >= starsThreshold[1] ? '綜合化簡' : progress >= starsThreshold[0] ? '移項變形' : '基本關係';
+  const phaseLabel = angle ? `${angle}° 與 ${90 - angle}° 互餘` : phase === 1 ? '移項變形' : '基本關係';
 
   return (
     <div ref={containerRef} className="w-full h-full flex-1 flex flex-col justify-between pt-0.5 pb-1 relative animate-jelly min-h-0">
@@ -224,32 +218,33 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             healStreak={healStreak}
             healTarget={healTarget}
             unitLabel="題"
-            onManualEnd={finishNow}
+            onManualEnd={() => { cancelFeedback(); finishNow(); }}
             onOpenGuide={openGuide}
           />
 
-          <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-sky-950 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${justMatched ? 'ring-4 ring-emerald-400/75' : ''}`}>
-            <StagePhaseStrip phase={progress >= starsThreshold[1] ? 2 : progress >= starsThreshold[0] ? 1 : 0} labels={['基本三大關係（餘角・平方・商數）', '等式移項與餘角平方變形', '綜合三角恆等式化簡']} />
-            <div className={`h-[50px] px-3 flex justify-center items-center gap-2 text-sm sm:text-base font-serif text-white border-b-2 shrink-0 transition-colors ${justMatched ? 'bg-emerald-700 border-emerald-900' : 'bg-slate-800 border-slate-700'}`}>
-              <div className={`px-3 h-[36px] inline-flex items-center justify-center rounded-lg border-b-2 font-black truncate max-w-[46%] ${justMatched ? 'bg-emerald-500 border-emerald-300 text-emerald-950' : selLeft ? 'text-sky-300 border-sky-400 bg-slate-700' : 'text-slate-400 border-dashed border-slate-600 bg-slate-900/70 text-xs min-w-[48px]'}`}>
-                {selLeft ? renderLv5CardLabel(selLeft.label, selLeft.frac) : '?'}
-              </div>
-              <span className={justMatched ? 'text-emerald-200 font-black' : 'text-slate-400 font-black'}>=</span>
-              <div className={`px-3 h-[36px] inline-flex items-center justify-center rounded-lg border-b-2 font-black truncate max-w-[46%] ${justMatched ? 'bg-emerald-500 border-emerald-300 text-emerald-950' : selRight ? 'text-amber-300 border-amber-400 bg-slate-700' : 'text-slate-400 border-dashed border-slate-600 bg-slate-900/70 text-xs min-w-[48px]'}`}>
-                {selRight ? selRight.label : '?'}
-              </div>
-              <span className="w-6 h-6 inline-flex items-center justify-center shrink-0">
-                <SuccessBadge show={justMatched} />
-              </span>
+          <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-sky-950 shadow-xl flex flex-col overflow-hidden transition-shadow duration-150 ${justMatched ? 'ring-4 ring-emerald-400/75' : ''}`}>
+            <StagePhaseStrip phase={phase} labels={['基本三大關係（餘角・平方・商數）', '等式移項與餘角平方變形', '三大關係綜合應用']} />
+            <div className={`lv5-panel flex items-center justify-center shrink-0 border-b-2 transition-colors ${justMatched ? 'bg-emerald-700 border-emerald-900' : 'bg-slate-800 border-slate-700'}`}>
+              {conceptTip ? <HintBanner tip={conceptTip} /> : (
+                <div className="lv5-preview font-serif font-black text-center">
+                  <span className={selLeft ? 'bg-slate-700 text-sky-300 border-sky-400' : 'border-dashed border-sky-600 text-sky-200'}>
+                    {selLeft ? renderLv5CardLabel(selLeft.label, selLeft.frac) : '算式'}
+                  </span>
+                  <span className={justMatched ? 'text-emerald-100' : 'text-slate-300'}>=</span>
+                  <span className={selRight ? 'bg-slate-700 text-amber-300 border-amber-400' : 'border-dashed border-amber-600 text-amber-200'}>
+                    {selRight ? renderLv5CardLabel(selRight.label) : '等價結果'}
+                  </span>
+                  <SuccessBadge show={justMatched} />
+                </div>
+              )}
             </div>
 
             <div className="bg-slate-100 border-b border-slate-200 flex justify-between items-center py-1 px-3 shrink-0">
-              <span className="text-[11px] font-black text-slate-600">第 <span className="text-sky-700">{waveNumber}/3</span> 波 • {phaseLabel}</span>
+              <span className="text-[11px] font-black text-slate-600">第 <span className="text-sky-700">{phase + 1}/3</span> 波 • {phaseLabel}</span>
               <span className="text-[11px] font-mono font-black text-sky-700">{matchedUids.size / 2} / {leftCards.length}</span>
             </div>
 
             <div data-board="main" onClick={handleWaveSkip} className="relative grid grid-cols-2 gap-2.5 flex-1 min-h-0 overflow-hidden p-2.5 bg-slate-50">
-              <HintBanner tip={conceptTip} />
               <div data-coach="lv5-left" className="bg-white p-1.5 rounded-2xl border-2 border-sky-100 shadow-inner flex flex-col overflow-hidden">
                 <div className="text-[10px] font-black text-sky-500 text-center pb-1 shrink-0">算式</div>
                 <div className="flex flex-col justify-center gap-1.5 flex-1 min-h-0 overflow-y-auto no-scrollbar">
@@ -261,31 +256,29 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                     const isLockedWrong = Boolean(selRight && wrongPairs.has(`${card.uid}|${selRight.uid}`));
                     if (isMatched) {
                       return (
-                        <div key={card.uid} className="matched-equation h-[54px] shrink-0 rounded-xl border-2 border-emerald-200 bg-emerald-50/80 flex items-center justify-center px-1.5 text-emerald-800 font-serif font-black text-xs gap-1 overflow-hidden">
-                          <span className="text-emerald-600 shrink-0">✓</span>
-                          <span className="truncate">{renderLv5CardLabel(card.label, card.frac)}</span>
-                          <span className="shrink-0">=</span>
-                          <span className="shrink-0">{matchedPairsMap[card.uid]}</span>
+                        <div key={card.uid} className="matched-equation shrink-0 rounded-xl border-2 border-emerald-200 bg-emerald-50/80 flex flex-col items-center justify-center text-center text-emerald-800 font-serif font-black">
+                          {renderLv5CardLabel(card.label, card.frac)}
+                          <span className="text-emerald-700">= {card.right} ✓</span>
                         </div>
                       );
                     }
                     return (
                       <button
                         key={card.uid}
+                        aria-label={card.label}
                         disabled={isLockedWrong}
                         onClick={() => handlePickLeft(card)}
-                        className={`relative h-[54px] shrink-0 rounded-xl font-serif font-black px-2 transition-all flex items-center justify-center text-center leading-tight ${
-                          card.frac ? 'text-xs sm:text-sm' : card.label.length > 18 ? 'text-xs' : card.label.length > 12 ? 'text-sm' : 'text-base'
-                        } ${
+                        className={`relative shrink-0 rounded-xl font-serif font-black transition-colors flex items-center justify-center text-center ${
                           isOut ? 'animate-pop-out' :
                           isLockedWrong ? 'bg-slate-100 border-2 border-dashed border-slate-300 text-slate-400 opacity-55 cursor-not-allowed' :
                           isSelected ? 'bg-gradient-to-b from-sky-400 to-sky-600 border-2 border-sky-800 text-white ring-2 ring-sky-300' :
+                          conceptTip?.uid === card.uid ? 'bg-sky-50 border-2 border-sky-500 text-sky-950 border-dashed' :
                           'bg-gradient-to-b from-sky-50 to-white border-2 border-sky-200 border-b-[4px] border-b-sky-300 text-sky-950 shadow-sm'
                         } ${isWrong ? 'btn-wrong-flash' : ''}`}
                       >
                         {renderLv5CardLabel(card.label, card.frac)}
                         {isLockedWrong && (
-                          <span className="absolute top-1 right-1.5 text-[10px] font-sans font-black text-rose-400">✕</span>
+                          <span className="absolute top-0 right-0.5 text-[10px] font-sans font-black text-rose-400">✕</span>
                         )}
                       </button>
                     );
@@ -302,23 +295,23 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                     const isWrong = wrongCardUids.includes(card.uid);
                     const isSelected = selRight?.uid === card.uid;
                     const isLockedWrong = Boolean(selLeft && wrongPairs.has(`${selLeft.uid}|${card.uid}`));
-                    const cardH = rightCards.length >= 6 ? 'h-[40px]' : 'h-[44px]';
-                    if (isMatched) return <div key={card.uid} className={`${cardH} shrink-0 rounded-xl border-2 border-dashed border-emerald-200 bg-emerald-50/50 flex items-center justify-center text-emerald-600 font-black text-xs`}>✓ 已配對</div>;
+                    if (isMatched) return <div key={card.uid} className="shrink-0 rounded-xl border-2 border-dashed border-emerald-200 bg-emerald-50/50 flex items-center justify-center text-emerald-600 font-black text-xs">✓ 已配對</div>;
                     return (
                       <button
                         key={card.uid}
+                        aria-label={card.label}
                         disabled={isLockedWrong}
                         onClick={() => handlePickRight(card)}
-                        className={`relative ${cardH} shrink-0 rounded-xl font-serif font-black text-sm sm:text-base px-2 transition-all flex items-center justify-center ${
+                        className={`relative shrink-0 rounded-xl font-serif font-black text-sm sm:text-base px-2 transition-colors flex items-center justify-center ${
                           isOut ? 'animate-pop-out' :
                           isLockedWrong ? 'bg-slate-100 border-2 border-dashed border-slate-300 text-slate-400 opacity-55 cursor-not-allowed' :
                           isSelected ? 'bg-gradient-to-b from-amber-300 to-amber-500 border-2 border-amber-700 text-amber-950 ring-2 ring-amber-300' :
                           'bg-gradient-to-b from-amber-50 to-white border-2 border-amber-200 border-b-[4px] border-b-amber-300 text-amber-950 shadow-sm'
                         } ${isWrong ? 'btn-wrong-flash' : ''}`}
                       >
-                        {card.label}
+                        {renderLv5CardLabel(card.label)}
                         {isLockedWrong && (
-                          <span className="absolute top-1 right-1.5 text-[10px] font-sans font-black text-rose-400">✕</span>
+                          <span className="absolute top-0 right-0.5 text-[10px] font-sans font-black text-rose-400">✕</span>
                         )}
                       </button>
                     );
@@ -330,7 +323,7 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           <CoachOverlay
             containerRef={containerRef}
             active={guideMode === 'manual' || (gameState === 'playing' && showGuide)}
-        mode={guideMode || 'spotlight'}
+            mode={guideMode || 'spotlight'}
             steps={lv5CoachSteps}
             onDismiss={dismissGuide}
           />
@@ -339,7 +332,6 @@ const Level05 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={5} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

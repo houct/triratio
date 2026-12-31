@@ -2,70 +2,132 @@ import { ratioDefMap } from '../../data/ratios.js';
 import { centerTriangleBoundingBox, computeOutwardMidPt } from '../../utils/geometry.js';
 import { shuffle } from '../../utils/shuffle.js';
 
-// ==================== 第 3 關隨機題目生成器：未知邊獵人（比例狙擊） ====================
-export const createSidePair = () => ({
-  func: Math.random() < .5 ? 'sin' : 'cos',
-  k: Math.random() < .5 ? 2 : 3,
-  flip: Math.random() < .5 ? 1 : -1
-});
+export const level3Thresholds = [3, 6, 9];
+const names = { hyp: '斜邊', opp: '對邊', adj: '鄰邊' };
+const funcs = ['sin', 'cos', 'tan'];
+const pick = values => values[Math.floor(Math.random() * values.length)];
+const families = [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25]];
 
-const generateLevel3Question = (phase, prevKey = '', step = -1, pair = null) => {
-  const triplePool = phase === 0 ? [
-    { adj: 4, opp: 3, hyp: 5 }, { adj: 3, opp: 4, hyp: 5 }
-  ] : phase === 1 ? [
-    { adj: 4, opp: 3, hyp: 5 }, { adj: 3, opp: 4, hyp: 5 },
-    { adj: 12, opp: 5, hyp: 13 }, { adj: 5, opp: 12, hyp: 13 }
-  ] : [
-    { adj: 4, opp: 3, hyp: 5 }, { adj: 3, opp: 4, hyp: 5 },
-    { adj: 12, opp: 5, hyp: 13 }, { adj: 5, opp: 12, hyp: 13 },
-    { adj: 15, opp: 8, hyp: 17 }, { adj: 8, opp: 15, hyp: 17 },
-    { adj: 24, opp: 7, hyp: 25 }, { adj: 7, opp: 24, hyp: 25 }
-  ];
-  const funcList = ['sin', 'cos', 'tan'];
+// 前七題依序指定各組三元數可用的倍率。第 5、6 題各自抽題。
+const scales = [
+  [[1], [1]],
+  [[2, 3], [2]],
+  [[2, 3], [2]],
+  [[1, 2, 3], [1, 2]],
+  [[1, 2], [1]],
+  [[2, 3], [1, 2]],
+  [[1, 2, 3], [1, 2], [1, 2], [1, 2]]
+];
 
-  let triple, k, targetFunc, knownId, targetId, targetIsP1, questionKey;
-  // 第 5、6 題共用一張底圖，先用比例求直角邊，再換到另一條邊。
-  const paired = step === 4 || step === 5;
-  if (paired) {
-    triple = { adj: 4, opp: 3, hyp: 5 };
-    k = pair?.k ?? 2;
-    targetFunc = pair?.func ?? 'sin';
-    targetIsP1 = true;
-    knownId = 'hyp';
-    const firstSide = ratioDefMap[targetFunc].num;
-    targetId = step === 4 ? firstSide : firstSide === 'opp' ? 'adj' : 'opp';
-    questionKey = 'pair_' + targetId;
+// 和差只取三角比直接涉及的兩條邊。每列為分子、分母與可用倍率。
+const differences = [
+  [3, 4, [2, 3, 4]], [4, 5, [2, 3, 4]], [3, 5, [2, 3]],
+  [12, 13, [2, 3]], [15, 17, [2]], [24, 25, [2]]
+];
+const sums = [
+  [3, 4, [2, 3]], [3, 5, [2, 3]], [4, 5, [2, 3]],
+  [5, 13, [2]], [12, 13, [2]], [8, 17, [2]]
+];
+
+function drawRatio(step, openingFunc) {
+  if (step >= 7) {
+    const [n, d, factors] = pick(step === 7 ? differences : sums);
+    const [a, b, hyp] = families.find(t => t.includes(n) && t.includes(d));
+    const targetFunc = d === hyp ? pick(['sin', 'cos']) : 'tan';
+    const opp = targetFunc === 'cos' ? (n === a ? b : a) : n;
+    return { targetFunc, k: pick(factors), baseMap: { opp, adj: opp === a ? b : a, hyp } };
   }
-  for (let attempt = 0; !paired && attempt < 10; attempt++) {
-    triple = triplePool[Math.floor(Math.random() * triplePool.length)];
-    targetFunc = funcList[Math.floor(Math.random() * funcList.length)];
-    const def = ratioDefMap[targetFunc];
-    if (phase < 2 || step === 6) {
-      const swap = Math.random() > 0.5;
-      knownId = swap ? def.den : def.num;
-      targetId = swap ? def.num : def.den;
-    } else {
-      const ids = shuffle(['hyp', 'opp', 'adj']);
-      knownId = ids[0];
-      targetId = ids[1];
+  const family = Math.floor(Math.random() * scales[step].length);
+  const [a, b, hyp] = families[family];
+  const [opp, adj] = shuffle([a, b]);
+  return { targetFunc: openingFunc ?? pick(funcs), k: pick(scales[step][family]), baseMap: { opp, adj, hyp } };
+}
+
+function drawProblem(step, openingFunc) {
+  const { targetFunc, k, baseMap } = drawRatio(step, openingFunc);
+  const { num, den } = ratioDefMap[targetFunc];
+  const third = Object.keys(names).find(id => id !== num && id !== den);
+  const clueNum = baseMap[num], clueDen = baseMap[den];
+  // 第 2 題正推、第 3 題反推，其餘直接比例題可雙向出題。
+  let known = step === 1 ? den : step === 2 ? num : pick([num, den]);
+  let target = known === den ? num : den;
+  if (step === 4) target = third;
+  if (step === 5) known = third;
+
+  let condition = null;
+  if (step >= 7) {
+    known = null;
+    const [left, op, right] = step === 7 ? [den, '−', num] : [num, '+', den];
+    const parts = step === 7 ? clueDen - clueNum : clueNum + clueDen;
+    condition = { left, op, right, value: parts * k };
+  }
+  const key = [targetFunc, clueNum, clueDen, k, known, target, condition?.op].join('_');
+  return { step, key, targetFunc, baseMap, k, known, target, third, condition, clueNum, clueDen };
+}
+
+function explain({ step, targetFunc, baseMap, k, known, target, third, condition, clueNum, clueDen }) {
+  const { num, den } = ratioDefMap[targetFunc];
+  const result = `${names[target]} ${baseMap[target]} × ${k} ＝ ${baseMap[target] * k}`;
+  if (condition) {
+    const { left, op, right, value } = condition;
+    const expression = `${baseMap[left]} ${op} ${baseMap[right]}`;
+    return {
+      conceptTip: `先算 ${expression}，再用 ${value} 除以結果找倍數。`,
+      work: `${value} ÷ (${expression}) ＝ ${k}，${result}`
+    };
+  }
+  const factor = `${baseMap[known] * k} ÷ ${baseMap[known]} ＝ ${k}`;
+  if (step === 4 || step === 5) {
+    const square = third === 'hyp' ? `${clueNum}²＋${clueDen}²` : `${clueDen}²−${clueNum}²`;
+    return {
+      conceptTip: `先用畢氏定理補出${names[third]}的比例，再看${names[known]}的倍數。`,
+      work: k === 1 ? `${square}＝${baseMap[third]}²，${names[target]}為 ${baseMap[target]}。`
+        : `${square}＝${baseMap[third]}²，${factor}，${result}`
+    };
+  }
+  return {
+    conceptTip: `${names[num]}與${names[den]}的比是 ${clueNum} 比 ${clueDen}，先看${names[known]}對應哪個數。`,
+    work: k === 1 ? `${names[num]}與${names[den]}的比是 ${clueNum} 比 ${clueDen}，${names[target]}為 ${baseMap[target]}。`
+      : `${factor}，${result}`
+  };
+}
+
+function makeOptions({ target, known, baseMap, k, third, condition }) {
+  const value = baseMap[target] * k;
+  const other = Object.keys(baseMap).find(id => id !== target && id !== (known ?? third));
+  // 另一邊的值、漏乘倍數、混淆兩邊的基本比，最後用附近的正整數補齊。
+  const given = known ? baseMap[known] * k : condition.value;
+  const options = new Set([value]);
+  for (const n of [baseMap[other] * k, baseMap[target], baseMap[other], value + k, value - k, value + 1, value + 2, value + 3]) {
+    if (n > 0 && n !== given) options.add(n);
+    if (options.size === 4) break;
+  }
+  return shuffle([...options].map(String));
+}
+
+// 開場的三個函數各出一次。每回合重抽題目，訂正與閱讀回饋期間保留當前題圖。
+export function buildLevel3Deck() {
+  const opening = shuffle(funcs);
+  const used = new Set();
+  return Array.from({ length: level3Thresholds[2] }, (_, step) => {
+    let problem = drawProblem(step, opening[step]);
+    for (let retry = 0; used.has(problem.key) && retry < 10; retry++) {
+      problem = drawProblem(step, opening[step]);
     }
-    const isBridge = knownId !== def.num && knownId !== def.den || (targetId !== def.num && targetId !== def.den);
-    k = triple.hyp === 5
-      ? (isBridge ? [1, 2][Math.floor(Math.random() * 2)] : [1, 2, 3][Math.floor(Math.random() * 3)])
-      : triple.hyp === 13
-      ? (isBridge ? 1 : [1, 2][Math.floor(Math.random() * 2)])
-      : 1;
-    targetIsP1 = phase === 0 ? true : Math.random() > 0.5;
-    questionKey = `${triple.adj}_${triple.opp}_${triple.hyp}_${k}_${targetFunc}_${knownId}_${targetId}_${targetIsP1}`;
-    if (questionKey !== prevKey) break;
-  }
+    used.add(problem.key);
+    return generateLevel3Question(problem);
+  });
+}
 
-  const flip = paired ? (pair?.flip ?? 1) : Math.random() > 0.5 ? 1 : -1;
-  const rotDeg = phase === 2 && !paired ? Math.floor(Math.random() * 360) : 0;
-  const rotRad = (rotDeg * Math.PI) / 180;
-  const scale = 355 / triple.hyp;
-  const adjLen = triple.adj * scale;
-  const oppLen = triple.opp * scale;
+function generateLevel3Question(problem) {
+  const { step, targetFunc, baseMap, k, known, target, condition, clueNum, clueDen } = problem;
+  const targetIsP1 = Math.random() < .5;
+  const flip = pick([1, -1]);
+  const rotDeg = Math.floor(Math.random() * 360);
+  const rotRad = rotDeg * Math.PI / 180;
+  const scale = 355 / baseMap.hyp;
+  const adjLen = (targetIsP1 ? baseMap.adj : baseMap.opp) * scale;
+  const oppLen = (targetIsP1 ? baseMap.opp : baseMap.adj) * scale;
 
   const localPts = {
     P1: { x: 0, y: 0 },
@@ -88,58 +150,31 @@ const generateLevel3Question = (phase, prevKey = '', step = -1, pair = null) => 
   const otherPt = targetIsP1 ? wP3 : wP1;
   const rightPt = wP2;
 
-  const baseMap = {
-    hyp: triple.hyp,
-    opp: targetIsP1 ? triple.opp : triple.adj,
-    adj: targetIsP1 ? triple.adj : triple.opp
-  };
-  const actualMap = {
-    hyp: baseMap.hyp * k,
-    opp: baseMap.opp * k,
-    adj: baseMap.adj * k
-  };
-
-  const sides = [
-    { id: 'hyp', p1: targetPt, p2: otherPt, val: actualMap.hyp, baseVal: baseMap.hyp },
-    { id: 'opp', p1: otherPt, p2: rightPt, val: actualMap.opp, baseVal: baseMap.opp },
-    { id: 'adj', p1: targetPt, p2: rightPt, val: actualMap.adj, baseVal: baseMap.adj }
-  ];
-
-  const edgesWithStyles = sides.map((s) => ({
-    ...s,
-    role: s.id === targetId ? 'target' : s.id === knownId ? 'known' : 'blank',
-    midPt: computeOutwardMidPt(s.p1, s.p2, centroid, 24)
-  }));
-
-  const targetVal = actualMap[targetId];
-  const knownVal = actualMap[knownId];
   const def = ratioDefMap[targetFunc];
-  const clueNum = baseMap[def.num];
-  const clueDen = baseMap[def.den];
-
-  // 產生 4 選 1 高擬真誘答（同三角形他邊、未乘倍數 k 的原始邊、相近整數）
-  const thirdId = ['hyp', 'opp', 'adj'].find(id => id !== targetId && id !== knownId);
-  const optSet = new Set([targetVal]);
-  [
-    actualMap[thirdId],
-    baseMap[targetId],
-    baseMap[thirdId] * (k > 1 ? k : 2),
-    targetVal + k,
-    targetVal - k,
-    targetVal + 2,
-    targetVal - 2,
-    targetVal + 1,
-    targetVal - 1,
-    targetVal + 4
-  ].forEach((cand) => {
-    if (optSet.size < 4 && cand > 0 && Number.isInteger(cand)) optSet.add(cand);
+  const edges = [
+    { id: 'hyp', p1: targetPt, p2: otherPt },
+    { id: 'opp', p1: otherPt, p2: rightPt },
+    { id: 'adj', p1: targetPt, p2: rightPt }
+  ].map(edge => {
+    const { id, p1, p2 } = edge;
+    const related = condition && (id === def.num || id === def.den);
+    const midPt = computeOutwardMidPt(p1, p2, centroid, 31);
+    // 邊名放在圓標外側，隨邊的法線移動，文字仍保持水平。
+    const pill = computeOutwardMidPt(p1, p2, centroid, 90);
+    // 圓標靠近畫板邊界時，改在仍有空間的方向排邊名。
+    const dx = pill.x - midPt.x, dy = pill.y - midPt.y;
+    if (Math.abs(dx) < 55 && Math.abs(dy) < 41) {
+      if (Math.abs(pill.x - 250) > Math.abs(pill.y - 250)) {
+        pill.y = midPt.y + (dy < 0 ? -44 : 44);
+      } else {
+        pill.x = midPt.x + (dx < 0 ? -58 : 58);
+      }
+    }
+    return {
+      ...edge, midPt, pill, name: names[id], val: baseMap[id] * k,
+      role: id === target ? 'target' : id === known ? 'known' : related ? 'related' : 'blank'
+    };
   });
-  let pad = 1;
-  while (optSet.size < 4) {
-    if (targetVal + pad > 0) optSet.add(targetVal + pad);
-    pad += 1;
-  }
-  const sideOptions = shuffle(Array.from(optSet).map(String));
 
   const v21 = { x: wP1.x - wP2.x, y: wP1.y - wP2.y };
   const l21 = Math.hypot(v21.x, v21.y) || 1;
@@ -167,36 +202,21 @@ const generateLevel3Question = (phase, prevKey = '', step = -1, pair = null) => 
   const cross = uT_Right.x * uT_Other.y - uT_Right.y * uT_Other.x;
   const sweep = cross > 0 ? 1 : 0;
   const arcPath = `M ${targetPt.x} ${targetPt.y} L ${arcP1.x} ${arcP1.y} A ${arcRad} ${arcRad} 0 0 ${sweep} ${arcP2.x} ${arcP2.y} Z`;
-  const bisect = {
-    x: targetPt.x + (uT_Right.x + uT_Other.x) * 0.5 * (arcRad + 24),
-    y: targetPt.y + (uT_Right.y + uT_Other.y) * 0.5 * (arcRad + 24)
-  };
-
-  const angleName = paired ? 'θ' : ['θ', 'α', 'β'][Math.floor(Math.random() * 3)];
-  const labels = [{ text: angleName, x: bisect.x, y: bisect.y + 6, color: '#b45309', isAngle: true }];
-
-  const names = { hyp: '斜邊', opp: '對邊', adj: '鄰邊' };
-  const bridge = ![def.num, def.den].includes(targetId) || ![def.num, def.den].includes(knownId);
-  const tipText = step === 5
-    ? `${targetFunc} θ 對應${names[def.num]}和斜邊。先找${names[def.num]}，再用畢氏定理求${names[targetId]}。`
-    : bridge ? `先由 ${clueNum}、${clueDen} 補齊三邊比，再用${names[knownId]} ${knownVal} 決定倍數。`
-    : `${names[def.num]}與${names[def.den]}的比是 ${clueNum} 比 ${clueDen}，${names[knownId]}放大了 ${k} 倍。`;
-  const work = step === 5 ? `${names[def.num]} ${actualMap[def.num]}，${names[targetId]}² = ${knownVal}² − ${actualMap[def.num]}² = ${targetVal**2}` :
-    `對、鄰、斜依序為 ${baseMap.opp}、${baseMap.adj}、${baseMap.hyp}，比例倍數為 ${k}。`;
+  // 狹長三角形將角名沿角平分線內移，避開兩條邊。
+  const ux = uT_Right.x + uT_Other.x, uy = uT_Right.y + uT_Other.y;
+  const sinHalf = Math.hypot(uT_Right.x - uT_Other.x, uT_Right.y - uT_Other.y) / 2;
+  const distance = Math.max(arcRad + 22, 23 / sinHalf) / Math.hypot(ux, uy);
+  const angleName = pick(['θ', 'α', 'β']);
+  const angleLabel = { x: targetPt.x + ux * distance, y: targetPt.y + uy * distance };
 
   return {
-    questionKey,
+    step, phase: Math.floor(step / 3),
     pts: { P1: wP1, P2: wP2, P3: wP3 },
-    rightAngleSquare, arcPath, labels,
-    edges: edgesWithStyles,
-    targetFunc,
-    angleName,
-    clueNum,
-    clueDen,
-    correctSideVal: String(targetVal),
-    sideOptions,
-    bridge, work, targetName: names[targetId], conceptTip: tipText
+    rightAngleSquare, arcPath, angleName, angleLabel, edges,
+    targetFunc, clueNum, clueDen,
+    condition: condition && `${names[condition.left]} ${condition.op} ${names[condition.right]} ＝ ${condition.value}`,
+    correctSideVal: String(baseMap[target] * k),
+    sideOptions: makeOptions(problem),
+    ...explain(problem)
   };
-};
-
-export { generateLevel3Question };
+}

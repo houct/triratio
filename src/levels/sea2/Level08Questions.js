@@ -1,87 +1,92 @@
 import { shuffle } from '../../utils/shuffle.js';
 
-// ==================== 第 8 關組件：同界角星爆（Target Pop） ====================
-const isCoterminalAngle = (a, b) => (((a - b) % 360) + 360) % 360 === 0;
+export const level8Thresholds = [2, 4, 6];
+const standard = a => ((a % 360) + 360) % 360;
+const pick = pool => pool[Math.floor(Math.random() * pool.length)];
+const quadrant = a => Math.floor(standard(a) / 90);
+const special = [30, 45, 60, 120, 135, 150];
+const ordinary = [20, 40, 50, 70, 75, 110, 130, 140, 160];
+const axes = [90, 180, 270, 360, -90, -180, -270, -360];
 
-const generateCoterminalWave = (phase, prevBase = null, bagRef = null) => {
-  const basePools = {
-    0: [20, 30, 40, 45, 50, 60, 75, 110, 120, 135, 150],
-    1: [-120, -45, -60, -150, -30, -135, 210, 225, 240, 300, 315],
-    2: [410, -300, 495, -225, 390, -315, 420, -240, 510, -405]
-  };
-  const pool = basePools[phase] || basePools[0];
-  let baseAngle;
-  if (bagRef) {
-    if (!bagRef[phase] || bagRef[phase].length === 0) {
-      if (phase === 1) {
-        const negative = shuffle(pool.filter(a => a < 0));
-        const positive = shuffle(pool.filter(a => a > 0));
-        bagRef[phase] = [...shuffle([negative.pop(), positive.pop()]), ...shuffle([...negative, ...positive])];
-      } else {
-        bagRef[phase] = shuffle(pool);
-      }
-      if (bagRef[phase].length > 1 && bagRef[phase][0] === prevBase) {
-        bagRef[phase].push(bagRef[phase].shift());
-      }
-    }
-    baseAngle = bagRef[phase].shift();
+// 先選六條不同的終邊。前兩波涵蓋上半圓，第三及第六波分別落在下半圓的兩個象限。
+export function buildLevel8Deck() {
+  const first = pick(special);
+  const second = pick(ordinary.filter(a => quadrant(a) !== quadrant(first)));
+  const third = -pick(special);
+  const fourth = pick(axes);
+  const fifth = 720 + pick([...special, ...ordinary].filter(a => a !== first && a !== second));
+  const sixth = -720 - pick(ordinary.filter(a => quadrant(-a) !== quadrant(third)));
+  return [first, second, third, fourth, fifth, sixth].map((baseAngle, i) => {
+    const correct = answers(baseAngle, i);
+    const traps = distractors(baseAngle, i, correct);
+    return { number:i+1, phase:Math.floor(i/2), baseAngle, bubbles:placeStars(correct, traps) };
+  });
+}
+
+function answers(base, i) {
+  // 多圈題依序退一、二、三圈，跨過 0°，包含最小正同界角及最大負同界角。
+  if (i >= 4) return [1, 2, 3].map(n => base - Math.sign(base) * n * 360);
+  // 正 x 軸同時呈現 0°、360°、−360°，其中之一是基準角。
+  if (Math.abs(base) === 360) return [0, -base, 2 * base];
+  const extra = i === 3 ? -Math.sign(base) : pick([-1, 1]);
+  return [base + 360, base - 360, base + extra * 720];
+}
+
+// 用相近的數值呈現另一條終邊，避免只看正負或位數就能排除干擾星。
+function nearby(angle, direction) {
+  return angle + standard(direction - angle + 180) - 180;
+}
+
+function distractors(base, i, correct) {
+  if (i >= 4) {
+    // 每個正解配一個同象限的近似值，三條干擾終邊不同，至少一條只差 10°。
+    const offsets = [-30, -20, -15, -10, 10, 15, 20, 30].filter(d =>
+      (base + d) % 90 !== 0 && quadrant(base + d) === quadrant(base));
+    const close = pick(offsets.filter(d => Math.abs(d) === 10));
+    const rest = shuffle(offsets.filter(d => d !== close));
+    return shuffle(correct).map((angle, j) => angle + (j === 0 ? close : rest.pop()));
+  }
+  let directions;
+  if (i === 3) {
+    directions = [0, 90, 180, 270].filter(a => a !== standard(base));
   } else {
-    baseAngle = pool[Math.floor(Math.random() * pool.length)];
-    while (baseAngle === prevBase && pool.length > 1) {
-      baseAngle = pool[Math.floor(Math.random() * pool.length)];
-    }
+    // x 軸鏡射、y 軸鏡射、半圈。第二波換入一個同象限近似角。
+    const mirror = i === 1 ? base + pick([-10, 10]) : 180 - base;
+    directions = [-base, mirror, base + 180];
   }
+  return shuffle(directions).map((a,j) => nearby(correct[j], a));
+}
 
-  const principal = ((baseAngle % 360) + 360) % 360;
-  let correctAngles;
-  if (phase === 0) {
-    correctAngles = [360, -360, 720].map(d => baseAngle + d);
-  } else if (phase === 1) {
-    if (baseAngle < 0) {
-      const extras = shuffle([-360, 720, -720]).slice(0, 2).map(d => baseAngle + d);
-      correctAngles = [principal, ...extras];
-    } else {
-      correctAngles = shuffle([360, -360, 720, -720]).slice(0, 3).map(d => baseAngle + d);
-    }
-  } else {
-    const candidates = [principal, principal - 360, principal + 360, principal + 720, principal - 720]
-      .filter(a => a !== baseAngle);
-    const rest = shuffle(candidates.filter(a => a !== principal)).slice(0, principal !== baseAngle ? 2 : 3);
-    correctAngles = principal !== baseAngle ? [principal, ...rest] : rest;
+export function angleLabel(angle) {
+  if (angle === 0) return '最小非負同界角';
+  if (angle > 0 && angle <= 360) return '最小正同界角';
+  if (angle < 0 && angle >= -360) return '最大負同界角';
+  return '';
+}
+
+export function turnLabel(delta) {
+  const n = Math.abs(delta) / 360;
+  return (delta > 0 ? '+' : '−') + (n === 1 ? '' : n + '×') + '360°';
+}
+
+export function explainMiss(base, angle) {
+  const diff = Math.abs(base - angle);
+  const gap = Math.min(diff % 360, 360 - diff % 360);
+  if (base % 90 === 0) {
+    const axis = ['正 x 軸', '正 y 軸', '負 x 軸', '負 y 軸'];
+    return axis[quadrant(base)] + '與' + axis[quadrant(angle)] +
+      (gap === 180 ? '在同一直線上，方向相反。' : '互相垂直，終邊不同。');
   }
-
-  const usedSet = new Set([baseAngle, ...correctAngles]);
-  const trapCandidates = [
-    -baseAngle,
-    180 - baseAngle,
-    baseAngle + 180,
-    baseAngle - 180,
-    -principal,
-    180 - principal,
-    baseAngle < 0 ? baseAngle - 120 : -baseAngle - 180,
-    360 - baseAngle,
-    baseAngle + 90,
-    baseAngle - 90,
-    -baseAngle + 360,
-    -baseAngle - 360
-  ];
-
-  const trapAngles = [];
-  for (const cand of trapCandidates) {
-    if (trapAngles.length >= 3) break;
-    if (!usedSet.has(cand) && !isCoterminalAngle(cand, baseAngle)) {
-      usedSet.add(cand);
-      trapAngles.push(cand);
-    }
+  if (gap === 180) return '多了半圈，兩條終邊的方向相反。';
+  if (quadrant(base) === quadrant(angle)) {
+    const turns = Math.round(diff / 360);
+    return '同一象限，' + (turns ? '比 ' + turns + ' 圈' + (diff < turns*360 ? '少' : '多') : '終邊仍差') + ' ' + gap + '°。';
   }
-  while (trapAngles.length < 3) {
-    const fallback = baseAngle + (trapAngles.length + 1) * 70;
-    if (!usedSet.has(fallback) && !isCoterminalAngle(fallback, baseAngle)) {
-      usedSet.add(fallback);
-      trapAngles.push(fallback);
-    }
-  }
+  if (standard(base + angle) === 0) return '兩條終邊對稱於 x 軸，旋轉方向要看正負號。';
+  return '兩條終邊對稱於 y 軸，正弦相同，方向不同。';
+}
 
+function placeStars(correctAngles, trapAngles) {
   const templates = [
     // W 型（仙后座）
     [{ x: 16, y: 44 }, { x: 32, y: 74 }, { x: 50, y: 44 }, { x: 68, y: 74 }, { x: 84, y: 38 }, { x: 50, y: 18 }],
@@ -103,7 +108,7 @@ const generateCoterminalWave = (phase, prevBase = null, bagRef = null) => {
     x: flipX ? 100 - pt.x : pt.x,
     y: flipY ? 96 - pt.y : pt.y
   })));
-  const items = shuffle([
+  return shuffle([
     ...correctAngles.map(ang => ({ angle: ang, isCorrect: true })),
     ...trapAngles.map(ang => ({ angle: ang, isCorrect: false }))
   ]).map((item, idx) => ({
@@ -112,15 +117,12 @@ const generateCoterminalWave = (phase, prevBase = null, bagRef = null) => {
     isCorrect: item.isCorrect,
     x: Math.max(15, Math.min(85, slots[idx].x + (Math.random() - 0.5) * 4)),
     y: Math.max(18, Math.min(78, slots[idx].y + (Math.random() - 0.5) * 4)),
-    swayPhase: Math.random() * Math.PI * 2,
     status: 'active'
   }));
-
-  return { baseAngle, phase, bubbles: items };
-};
+}
 
 // 星點與觸控共用同一組座標。空間不足才改用兩排或三排，依原圖的相對位置排序。
-function fitStars(stars, width, height) {
+export function fitStars(stars, width, height) {
   let size = Math.min(width, height) >= 440 ? 88 : width >= 350 ? 74 : 68;
   stars.forEach(({x, y}, i) => {
     const edge = Math.min(Math.min(x,100-x)*width, Math.min(y,100-y)*height) / 100;
@@ -143,5 +145,3 @@ function fitStars(stars, width, height) {
   size = Math.min(68, (width/cols-8)/1.1, (height/rows-24)/1.1);
   return { points, size:Math.max(42, Math.floor(size)) };
 }
-
-export { generateCoterminalWave, fitStars };

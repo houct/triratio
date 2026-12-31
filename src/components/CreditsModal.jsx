@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { audio } from '../core/AudioEngine.js';
-import { APP_VERSION, THANKS_CENTER, DESIGN_TEAM } from '../core/config.js';
+import { APP_VERSION, DESIGN_TEAM } from '../core/config.js';
 
 // ==================== 關於與致謝彈窗（標題頁、設定選單、通關證書皆可常駐查閱） ====================
 const CreditsModal = ({ open, onClose }) => {
@@ -47,7 +47,7 @@ const CreditsModal = ({ open, onClose }) => {
             <div className="rounded-2xl bg-white/[0.04] border border-amber-300/20 px-3.5 py-2.5">
               <div className="text-[10px] font-black tracking-[0.18em] text-amber-300/90 uppercase">製作與教學設計</div>
               <div className="text-sm font-bold text-white mt-0.5">侯杰材 ／ 國立陽明交大附中</div>
-              <div className="text-sm font-bold text-white mt-1">{DESIGN_TEAM}</div>
+              <div className="credits-team text-sm font-bold text-white mt-1">{DESIGN_TEAM}</div>
             </div>
             <div className="rounded-2xl bg-white/[0.04] border border-amber-300/20 px-3.5 py-2.5">
               <div className="text-[10px] font-black tracking-[0.18em] text-sky-300/90 uppercase">數學史與靈感致敬</div>
@@ -63,15 +63,14 @@ const CreditsModal = ({ open, onClose }) => {
             </div>
             <div className="rounded-2xl bg-white/[0.04] border border-amber-300/20 px-3.5 py-2.5">
               <div className="text-[10px] font-black tracking-[0.18em] text-cyan-300/90 uppercase">製作工具</div>
-              <div className="text-xs sm:text-[13px] font-bold text-slate-100 mt-0.5">
-                VS Code ／ Antigravity ／ Gemini
+              <div className="text-xs max-[350px]:text-[11px] max-[350px]:tracking-tight sm:text-[13px] font-bold text-slate-100 mt-0.5">
+                VS Code ／ Antigravity ／ Gemini ／ Codex
               </div>
             </div>
             <div className="rounded-2xl bg-white/[0.04] border border-amber-300/20 px-3.5 py-2.5">
               <div className="text-[10px] font-black tracking-[0.18em] text-emerald-300/90 uppercase">特別感謝</div>
               <div className="text-xs sm:text-[13px] font-bold text-slate-100 mt-0.5">
-                <div className="credits-team">{THANKS_CENTER}</div>
-                <div className="mt-1">完成這趟幾何旅程的你</div>
+                完成這趟幾何旅程的你
               </div>
             </div>
           </div>

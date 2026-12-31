@@ -7,7 +7,7 @@ import { TriangleAngleArc, TriangleBlueprintBg, TriangleJointDots } from '../../
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
 import { generateQuestion } from './Level01Questions.js';
 
 // ==================== 第 1 關組件：直角三角神之眼（餘命進度制） ====================
@@ -71,8 +71,6 @@ const Level01 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setWrongHintFading(false);
     setConceptTip(null);
   };
-
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || correctEdgeId));
 
   const startGame = () => {
     clearTimeout(confirmTimerRef.current);
@@ -316,7 +314,6 @@ const Level01 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={1} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

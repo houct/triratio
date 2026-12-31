@@ -1240,7 +1240,8 @@ const mountMapScene = ({
   const litPane = new THREE.Color(0xffd47b);
   let twilight = 0;
   const animate = (now = performance.now()) => {
-    if (disposed || document.hidden) return;
+    // WebGL 可能已中斷，但瀏覽器還沒送出 webglcontextlost 事件。
+    if (disposed || document.hidden || renderer.getContext().isContextLost()) return;
     rafId = requestAnimationFrame(animate);
     const reduced = motionReduced();
     const elapsed = lastFrame ? (now - lastFrame) / 1000 : 0;

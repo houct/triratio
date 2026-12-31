@@ -10,13 +10,16 @@ import { TriangleAngleArc, TriangleBlueprintBg } from '../../components/Triangle
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
-import { shuffle } from '../../utils/shuffle.js';
-import { LV4_DEGS, LV4_FUNCS, LV4_VALS, SPECIAL_RATIO_MAP, buildGoldTriangleData, generateLevel4Question } from './Level04Questions.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import {
+  LV4_DEGS, LV4_FUNCS, SPECIAL_RATIO_MAP, buildGoldTriangleData,
+  createLevel4Round, level4Thresholds as starsThreshold
+} from './Level04Questions.js';
+
+const rawRatios = { '√2/2': '1/√2', '√3/3': '1/√3' };
 
 const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
   const { isRelaxMode } = React.useContext(GameModeContext);
-  const starsThreshold = [3, 6, 9];
   const maxLives = 3;
   const healTarget = 3;
   const {
@@ -28,7 +31,6 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const [question, setQuestion] = useState(null);
   const [selFunc, setSelFunc] = useState('sin');
   const [selDeg, setSelDeg] = useState(30);
-  const [solvedKeys, setSolvedKeys] = useState([]);
   const [isSolved, setIsSolved] = useState(false);
   const [wrongLock, setWrongLock] = useState(false);
   const [feedbackAnim, setFeedbackAnim] = useState('');
@@ -36,54 +38,38 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const { showGuide, guideMode, openGuide, dismissGuide } = useLevelGuide(currentStars, hasSeenGuide, onMarkGuideSeen);
 
   const containerRef = useRef(null);
-  const valBagRef = useRef([]);
-  const lastValRef = useRef(null);
+  const roundRef = useRef(null);
   const stepMissedRef = useRef(false);
-  const confirmTimerRef = useRef(null);
+  const retryTimerRef = useRef(null);
   const pendingNextRef = useRef(null);
   const justSolvedAtRef = useRef(0);
   const handleConfirmSkip = () => {
     if (!pendingNextRef.current) return;
     if (Date.now() - justSolvedAtRef.current < 260) return;
-    clearTimeout(confirmTimerRef.current);
     const fn = pendingNextRef.current;
     pendingNextRef.current = null;
     audio.sfxClick();
     fn();
   };
-  useEffect(() => () => clearTimeout(confirmTimerRef.current), []);
-
+  useEffect(() => () => clearTimeout(retryTimerRef.current), []);
 
   const nextQuestion = (curProg) => {
-    const phase = curProg >= starsThreshold[1] ? 2 : curProg >= starsThreshold[0] ? 1 : 0;
-    if (valBagRef.current.length === 0) {
-      const fresh = shuffle([...LV4_VALS]);
-      if (fresh.length > 1 && fresh[0] === lastValRef.current) {
-        [fresh[0], fresh[fresh.length - 1]] = [fresh[fresh.length - 1], fresh[0]];
-      }
-      valBagRef.current = fresh;
-    }
-    const nextVal = valBagRef.current.shift();
-    lastValRef.current = nextVal;
-    const q = generateLevel4Question(phase, nextVal);
+    const q = roundRef.current.deck[curProg];
     stepMissedRef.current = false;
     setQuestion(q);
     setSelFunc(q.initFunc);
     setSelDeg(q.initDeg);
-    setSolvedKeys([]);
     setIsSolved(false);
     setConceptTip(null);
   };
 
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isSolved));
-
   const startGame = () => {
-    valBagRef.current = [];
-    lastValRef.current = null;
-    stepMissedRef.current = false;
+    clearTimeout(retryTimerRef.current);
+    pendingNextRef.current = null;
     setFeedbackAnim('');
-    setSolvedKeys([]); setIsSolved(false); setWrongLock(false); setConceptTip(null);
+    setWrongLock(false);
     const initProg = startSession();
+    roundRef.current = createLevel4Round(initProg);
     nextQuestion(initProg);
     audio.init();
   };
@@ -92,13 +78,19 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     startGame();
   }, []);
 
+  const phase = question?.phase ?? 0;
+  const showDiagram = phase < 2 || isSolved;
+  const showEdgeNumbers = phase === 0 || isSolved;
+  const wheelTask = question?.lockedFunc ? '固定函數，找角度'
+    : question?.lockedDeg ? '固定角度，找函數'
+    : question?.followUp != null ? '兩種解，任選一組' : '雙輪自由開鎖';
   const lv4CoachSteps = useMemo(() => ([
     {
       tap: false,
-      desc: '看目標等式與特殊角三角形比例',
+      desc: showDiagram ? '看目標等式與特殊角三角形比例' : '看目標值，回想特殊角的三角比',
       targets: [
         { target: 'lv4-eq', anchorX: 0.5, anchorY: 0.5, pad: 6, shape: 'ellipse' },
-        { target: 'lv4-tri', anchorX: 0.5, anchorY: 0.5, pad: 38, minW: 240, minH: 210, shape: 'ellipse' }
+        ...(showDiagram ? [{ target: 'lv4-tri', anchorX: 0.5, anchorY: 0.5, pad: 38, minW: 240, minH: 210, shape: 'ellipse' }] : [])
       ]
     },
     {
@@ -108,7 +100,9 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       pad: 4,
       shape: 'rect',
       swipe: 'y',
-      desc: '上下撥動可轉動的滾輪（亦可點擊上下切換）'
+      desc: question?.lockedFunc ? '函數已固定，上下撥動或點選角度輪'
+        : question?.lockedDeg ? '角度已固定，上下撥動或點選函數輪'
+        : question?.followUp != null ? '兩種解都能開鎖，選一組即可' : '上下撥動或點選函數輪與角度輪'
     },
     {
       target: 'lv4-unlock',
@@ -119,7 +113,7 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       tap: true,
       desc: '調好後點擊右側聖印開鎖！'
     }
-  ]), []);
+  ]), [question, showDiagram]);
 
   const stepWheel = (slot, dir) => {
     if (gameState !== 'playing' || !question || isSolved || wrongLock || (!isRelaxMode && lives <= 0)) return;
@@ -135,24 +129,24 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
   const handleUnlock = () => {
     if (gameState !== 'playing' || !question || isSolved || wrongLock || (!isRelaxMode && lives <= 0)) return;
-    const pairKey = `${selFunc}_${selDeg}`;
-    const actualVal = SPECIAL_RATIO_MAP[pairKey];
+    const actualVal = SPECIAL_RATIO_MAP[`${selFunc}_${selDeg}`];
+    const rawStr = rawRatios[actualVal];
 
-    if (actualVal === question.lockedVal) {
+    if (roundRef.current.unlock(question.step, selFunc, selDeg)) {
       if (showGuide) dismissGuide();
       justSolvedAtRef.current = Date.now();
       const wasMissed = stepMissedRef.current;
       stepMissedRef.current = false;
-      setSolvedKeys([pairKey]);
       audio.sfxBonus();
       setIsSolved(true);
       setFeedbackAnim('animate-correct');
       const { completed, nextProgress } = recordCorrect({ wasMissed, delayEndMs: null });
       setConceptTip({
         node: (
-          <span className="inline-flex items-center gap-1.5 font-serif font-black">
+          <span className="inline-flex items-center gap-1 font-serif font-black flex-wrap justify-center">
             <span>{selFunc}({selDeg}°) =</span>
             {selFunc !== 'tan' && <span>{selFunc === 'sin' ? 'cos' : 'sin'}({90 - Number(selDeg)}°) =</span>}
+            {rawStr && <><FracText value={rawStr} size="sm" barClass="bg-emerald-900" /><span>=</span></>}
             <FracText value={actualVal} size="sm" barClass="bg-emerald-900" />
           </span>
         ),
@@ -175,8 +169,6 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       stepMissedRef.current = true;
       const { gameOver } = recordWrong({ delayEndMs: 520 });
       setWrongLock(true);
-      const rawHintMap = { '√2/2': '1/√2', '√3/3': '1/√3' };
-      const rawStr = rawHintMap[actualVal];
       setConceptTip({
         node: (
           <span className="inline-flex items-center gap-1.5 font-serif font-black flex-wrap justify-center">
@@ -196,7 +188,7 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       });
       setFeedbackAnim('animate-shake');
       if (!gameOver) {
-        setTimeout(() => { setFeedbackAnim(''); setWrongLock(false); }, 400);
+        retryTimerRef.current = setTimeout(() => { setFeedbackAnim(''); setWrongLock(false); }, 400);
       }
     }
   };
@@ -205,11 +197,6 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     if (!question) return null;
     return buildGoldTriangleData(selDeg, selFunc, question.flip);
   }, [selDeg, selFunc, question]);
-
-  const phase = question?.phase ?? 0;
-  const showDiagram = phase < 2 || isSolved;
-  const showEdgeNumbers = phase === 0 || isSolved;
-  const unlockedFunc = solvedKeys.length > 0 ? solvedKeys[0].split('_')[0] : null;
 
   return (
     <div ref={containerRef} className="w-full h-full flex-1 flex flex-col justify-between pt-0.5 pb-1 relative animate-jelly min-h-0">
@@ -245,7 +232,7 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           />
 
           <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-amber-900 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${isSolved ? 'ring-4 ring-emerald-400/75' : ''}`}>
-            <StagePhaseStrip phase={progress >= starsThreshold[1] ? 2 : progress >= starsThreshold[0] ? 1 : 0} labels={['邊長實景 • 附比例數字', '輪廓心算 • 隱藏邊長數字', '盲鎖熟記 • 隱藏輔助三角形']} />
+            <StagePhaseStrip phase={phase} labels={['邊長實景', '輪廓心算', '盲鎖熟記'].map(name => name + ' • ' + wheelTask)} />
             <div data-coach="lv4-eq" className="bg-gradient-to-r from-slate-950 via-stone-900 to-amber-950 h-[50px] px-3.5 flex items-center justify-center gap-2 text-amber-50 border-b-2 border-amber-500/70 shadow-inner shrink-0">
               <div className="flex items-center gap-2 font-serif font-black text-lg sm:text-xl">
                 <span className={isSolved ? 'text-emerald-300' : 'text-amber-50 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]'}>
@@ -267,10 +254,9 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
               </div>
             </div>
 
-            <div data-board="main" onClick={handleConfirmSkip} className="relative w-full flex-1 min-h-0 bg-gradient-to-b from-amber-50/40 to-white flex items-center justify-center overflow-hidden">
-              <HintBanner tip={conceptTip} />
+            <div data-board="main" onClick={handleConfirmSkip} className="relative w-full flex-1 min-h-0 bg-gradient-to-b from-amber-50/40 to-white flex flex-col items-center justify-center overflow-hidden">
               {showDiagram ? (
-                <svg viewBox="0 0 500 500" className="w-full h-full object-contain drop-shadow-md">
+                <svg viewBox="16 52 468 436" className="w-full flex-1 min-h-0 object-contain drop-shadow-md">
                     <TriangleBlueprintBg id="triGridLv4" />
                     <polygon data-coach="lv4-tri" points={`${triData.pts.P1.x},${triData.pts.P1.y} ${triData.pts.P2.x},${triData.pts.P2.y} ${triData.pts.P3.x},${triData.pts.P3.y}`} fill="#fffbeb" stroke="none" />
                     <polygon points={triData.rightAngleSquare} fill="#fef08a" stroke="#ca8a04" strokeWidth="2.5" />
@@ -292,10 +278,10 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                           />
                           {showEdgeNumbers && (
                             <g>
-                              <circle cx={edge.midPt.x} cy={edge.midPt.y} r="21" fill={circleFill} stroke={strokeCol} strokeWidth="3.5" />
+                              <circle cx={edge.midPt.x} cy={edge.midPt.y} r="25" fill={circleFill} stroke={strokeCol} strokeWidth="3.5" />
                               <SvgSqrtLabel
                                 x={edge.midPt.x} y={edge.midPt.y + 1} anchor="middle" baseline="middle"
-                                fill={textCol} stroke="none" text={edge.text} fontSize={21}
+                                fill={textCol} stroke="none" text={edge.text} fontSize={25}
                               />
                             </g>
                           )}
@@ -308,16 +294,17 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                     </text>
                   </svg>
               ) : (
-                <div className="flex flex-col items-center justify-center text-center px-6 py-4 gap-2">
+                <div className="lv4-blind flex flex-1 min-h-0 flex-col items-center justify-center text-center px-4 gap-2">
                   <div className="w-16 h-16 rounded-full bg-amber-100 border-4 border-amber-400 flex items-center justify-center text-3xl shadow-inner animate-pulse">☀️</div>
                   <div className="text-sm font-black text-amber-900">神殿盲鎖試煉</div>
-                  <div className="text-xs font-bold text-slate-500">輔助投影已隱藏，請撥動滾輪並點擊右側聖印開鎖！</div>
+                  <div className="text-xs font-bold text-slate-500">回想特殊角的三角比，轉動滾輪開鎖！</div>
                 </div>
               )}
+              <div className="lv4-feedback"><HintBanner tip={conceptTip} /></div>
             </div>
 
             {/* 懸空黃金密碼筒（Cryptex 實體輪廓＋底部落地投影） */}
-            <div className="bg-gradient-to-b from-white to-amber-50/80 pt-1.5 pb-3 px-3 shrink-0 flex flex-col items-center">
+            <div className="lv4-controls bg-gradient-to-b from-white to-amber-50/80 pt-1.5 pb-3 shrink-0 flex flex-col items-center">
               <div className="relative w-full max-w-[332px] flex items-center justify-center">
                 {/* 貫穿金屬圓柱軸心（位於滾筒後方，兩顆滾筒上下微凸出軸心） */}
                 <div
@@ -370,6 +357,7 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                   <button
                     type="button"
                     data-coach="lv4-unlock"
+                    aria-label={`${isSolved ? '已解鎖' : '開鎖'}，目標值 ${question.lockedVal}`}
                     onClick={handleUnlock}
                     disabled={isSolved || wrongLock}
                     className={`relative z-10 w-[86px] h-[82px] rounded-r-[24px] rounded-l-lg border-2 pl-2.5 pr-2 py-1.5 flex flex-col items-center justify-between transition-all duration-300 select-none cursor-pointer overflow-hidden ${
@@ -407,7 +395,7 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           <CoachOverlay
             containerRef={containerRef}
             active={guideMode === 'manual' || (gameState === 'playing' && showGuide && !isSolved)}
-        mode={guideMode || 'spotlight'}
+            mode={guideMode || 'spotlight'}
             steps={lv4CoachSteps}
             onDismiss={dismissGuide}
           />
@@ -416,7 +404,6 @@ const Level04 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={4} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

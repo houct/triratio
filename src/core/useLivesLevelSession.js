@@ -2,37 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { audio } from './AudioEngine.js';
 import { GameModeContext } from './GameContext.js';
 
-// 供本輪回顧參考。只在狀態改變時計時，不進入存檔或原有的效率加分。
-export function usePracticeTime(gameState, paused) {
-  const { settingsOpen } = React.useContext(GameModeContext);
-  const accumulated = useRef(0);
-  const [seconds, setSeconds] = useState(0);
-  const active = gameState === 'playing' && !paused && !settingsOpen;
-  React.useLayoutEffect(() => {
-    if (gameState === 'playing') accumulated.current = 0;
-    if (gameState === 'ended') setSeconds(Math.round(accumulated.current / 100) / 10);
-  }, [gameState]);
-  React.useLayoutEffect(() => {
-    if (!active) return;
-    let since = null;
-    const stop = () => {
-      if (since !== null) accumulated.current += performance.now() - since;
-      since = null;
-    };
-    const sync = () => {
-      if (document.hidden) stop();
-      else if (since === null) since = performance.now();
-    };
-    sync();
-    document.addEventListener('visibilitychange', sync);
-    return () => {
-      document.removeEventListener('visibilitychange', sync);
-      stop();
-    };
-  }, [active]);
-  return seconds;
-}
-
 const useLivesLevelSession = ({
   starThresholds = [4, 8, 12],
   maxLives = 4,

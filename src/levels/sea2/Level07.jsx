@@ -2,38 +2,21 @@ import { useDialGesture, dialAngle } from '../../core/useDialGesture.js';
 import { AngleSteps } from '../../components/AngleSteps.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CoachOverlay } from '../../components/CoachOverlay.jsx';
-import { HintBanner, StagePhaseStrip, SuccessBadge } from '../../components/Feedback.jsx';
+import { StagePhaseStrip, SuccessBadge } from '../../components/Feedback.jsx';
 import { CompactStarPills, GameHUD } from '../../components/GameHUD.jsx';
 import { LevelResultScreen } from '../../components/LevelResultScreen.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
-import { shuffle } from '../../utils/shuffle.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { angleBreakdown, angleFeedback, axisLabels, buildLevel7Deck, level7Thresholds } from './Level07Questions.js';
+import { Level7Labels, Level7Zones } from './Level07Zones.jsx';
 
-// ==================== 第 7 關組件：廣義角舵手（旋鈕定向 × 象限航行融合版） ====================
-const LV7_QUAD_BTNS = [
-  { key: '2', label: '第 II 象限', sub: '↖ 90°~180°' },
-  { key: '1', label: '第 I 象限', sub: '↗ 0°~90°' },
-  { key: '3', label: '第 III 象限', sub: '↙ 180°~270°' },
-  { key: '4', label: '第 IV 象限', sub: '↘ 270°~360°' }
-];
-
-const getLv7AngleMeta = (deg) => {
-  const std = ((deg % 360) + 360) % 360;
-  if (std === 0) return { ans: 'axis', std, label: '正向 x 軸（象限角）' };
-  if (std === 90) return { ans: 'axis', std, label: '正向 y 軸（象限角）' };
-  if (std === 180) return { ans: 'axis', std, label: '負向 x 軸（象限角）' };
-  if (std === 270) return { ans: 'axis', std, label: '負向 y 軸（象限角）' };
-  if (std < 90) return { ans: '1', std, label: '第 I 象限' };
-  if (std < 180) return { ans: '2', std, label: '第 II 象限' };
-  if (std < 270) return { ans: '3', std, label: '第 III 象限' };
-  return { ans: '4', std, label: '第 IV 象限' };
-};
+const echoColors = ['#047857','#4f46e5','#b45309'];
 
 const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
   const { isRelaxMode } = React.useContext(GameModeContext);
-  const starsThreshold = [3, 6, 9];
+  const starsThreshold = level7Thresholds;
   const maxLives = 3;
   const healTarget = 3;
   const {
@@ -46,35 +29,29 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const [stage, setStage] = useState('rotate'); // P0: 'rotate' -> 'quadrant'; P1/P2: 'quadrant' -> 'rotate'
   const [chosenQuadrant, setChosenQuadrant] = useState(null);
   const [currentAngle, setCurrentAngle] = useState(0);
-  const [feedbackAnim, setFeedbackAnim] = useState('');
   const [wrongBtnKey, setWrongBtnKey] = useState(null);
   const [isLockedSuccess, setIsLockedSuccess] = useState(false);
   const [conceptTip, setConceptTip] = useState(null);
   const [sweepSeq, setSweepSeq] = useState(0);
-  const [hoveredAxis, setHoveredAxis] = useState(false);
 
   const qPhase = question ? question.phase : 0;
   const { showGuide, guideMode, openGuide, dismissGuide } = useStagedLevelGuide({
     currentStars,
     hasSeenGuide,
     onMarkGuideSeen,
-    activeStageKey: question ? `p${qPhase === 0 ? 0 : 1}_${stage}` : null,
+    activeStageKey: question ? `p${qPhase}_${stage}` : null,
     phase: qPhase,
     enabled: gameState === 'playing',
-    finalStageKey: 'p1_rotate'
+    finalStageKey: 'p2_rotate'
   });
 
   const containerRef = useRef(null);
   const isLockedRef = useRef(false);
-  const angleBagsRef = useRef({ 0: [], 1: [], 2: [] });
-  const lastAngleRef = useRef(null);
+  const deckRef = useRef([]);
+  const solvedAt = useRef(0);
   const questionMissedRef = useRef(false);
 
   const width = 540, height = 540, origin = { x: 270, y: 270 }, R = 186, KNOB_R = 212;
-
-  useEffect(() => {
-    if (stage !== 'quadrant' || isLockedSuccess) setHoveredAxis(false);
-  }, [stage, isLockedSuccess, progress]);
 
   useEffect(() => {
     if (gameState !== 'playing' || stage !== 'quadrant' || chosenQuadrant || isLockedSuccess) return;
@@ -109,7 +86,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             shape: 'pill',
             pad: 6,
             tap: true,
-            desc: '角度對準後點擊「鎖定終邊驗證」，接著再點選終邊所在的象限或坐標軸！'
+            desc: '角度對準後點擊「鎖定終邊」，接著再點選終邊所在的象限或坐標軸！'
           }
         ];
       }
@@ -120,7 +97,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           pad: 4,
           tap: false,
           placement: 'bottom',
-          desc: '點擊畫板的「第 I～IV 象限」；若終邊落在坐標軸上（如 90°、180°），請點「坐標大十字／中央圓心（軸上）」。'
+          desc: '看終邊的位置，點選象限。落在坐標軸時可點十字或圓心。'
         }
       ];
     }
@@ -132,7 +109,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           pad: 4,
           tap: false,
           placement: 'bottom',
-          desc: '進階題會先隱藏終邊！請先點擊「第 I～IV 象限」或「大十字／圓心（軸上）」預判終邊位置（不立即扣心）。'
+          desc: qPhase === 1 ? '先預判終邊位置。點選象限或 +x、−x、+y、−y 四條半軸之一，再旋轉驗證。' : '整圈不改變終邊。先扣除整圈，預判剩下的角落在哪個象限或半軸。'
         }
       ];
     }
@@ -144,84 +121,65 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
         shape: 'circle',
         arcPivot: 'lv7-canvas',
         arcDeg: 95,
-        desc: '預判區已亮起！依目標角轉動外環旋鈕（多圈角可連續繞圈）來驗證終邊位置。'
+        desc: qPhase === 2 ? '預判區已亮起。多圈角可用「＋1圈」或「−1圈」加減 360°，再旋轉剩餘角度。' : '預判區已亮起，請轉動外環，確認角度與預判是否吻合。'
       },
       {
         target: 'lv7-lock-btn',
         shape: 'pill',
         pad: 6,
         tap: true,
-        desc: '點擊「鎖定終邊驗證」，一次核對預判區域與終邊角度！'
+        desc: '點擊「鎖定終邊」，一次核對預判區域與終邊角度！'
       }
     ];
   }, [qPhase, stage]);
 
 
 
-  const generateNextTarget = (curProg) => {
-    const phase = curProg >= starsThreshold[1] ? 2 : curProg >= starsThreshold[0] ? 1 : 0;
-    const pools = {
-      0: [30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330, -30, -45, -60, -90, -120, -135, -150],
-      1: [-30, -45, -60, -120, -135, -150, -210, -240, -300, -315, 90, 180, 270, -90, -180],
-      2: [390, 405, 420, 495, 510, 600, 675, 750, -390, -405, -420, -495, -510, 450, 540, -450, -270, 720]
-    };
-    if (!angleBagsRef.current[phase] || angleBagsRef.current[phase].length === 0) {
-      const fresh = shuffle(pools[phase]);
-      if (fresh.length > 1 && fresh[0] === lastAngleRef.current) {
-        [fresh[0], fresh[fresh.length - 1]] = [fresh[fresh.length - 1], fresh[0]];
-      }
-      angleBagsRef.current[phase] = fresh;
-    }
-    const deg = angleBagsRef.current[phase].shift();
-    lastAngleRef.current = deg;
-    const meta = getLv7AngleMeta(deg);
+  const generateNextTarget = (index) => {
+    const q = deckRef.current[index];
     questionMissedRef.current = false;
-    setQuestion({ deg, phase, ...meta });
-    setStage(phase === 0 ? 'rotate' : 'quadrant');
+    isLockedRef.current = false;
+    setIsLockedSuccess(false);
+    setQuestion(q);
+    setStage(q.phase === 0 ? 'rotate' : 'quadrant');
     setChosenQuadrant(null);
     setCurrentAngle(0);
     setWrongBtnKey(null);
     setConceptTip(null);
   };
 
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isLockedSuccess));
-
   const startGame = () => {
-    angleBagsRef.current = { 0: [], 1: [], 2: [] };
-    lastAngleRef.current = null;
-    questionMissedRef.current = false;
-    setFeedbackAnim('');
-    setChosenQuadrant(null);
-    setWrongBtnKey(null);
-    setConceptTip(null);
-    setIsLockedSuccess(false);
-    isLockedRef.current = false;
-    const initProg = startSession();
-    generateNextTarget(initProg);
+    deckRef.current = buildLevel7Deck();
+    generateNextTarget(startSession());
     audio.init();
   };
 
-  useEffect(() => {
-    startGame();
-  }, []);
+  useEffect(() => { startGame(); }, []);
 
   const finishQuestion = () => {
     if (isLockedRef.current) return;
     isLockedRef.current = true;
+    solvedAt.current = Date.now();
     if (showGuide) dismissGuide();
+    setWrongBtnKey(null);
     setIsLockedSuccess(true);
-    audio.sfxBonus();
     setConceptTip(null);
-    setFeedbackAnim('animate-correct');
-    const { completed, nextProgress } = recordCorrect({ wasMissed: questionMissedRef.current, delayEndMs: 850 });
-    setTimeout(() => {
-      setIsLockedSuccess(false);
-      setFeedbackAnim('');
-      if (!completed) {
-        generateNextTarget(nextProgress);
-        isLockedRef.current = false;
-      }
-    }, 850);
+    audio.sfxBonus();
+    recordCorrect({ wasMissed:questionMissedRef.current, delayEndMs:null });
+  };
+
+  const advance = () => {
+    if (!isLockedSuccess || Date.now()-solvedAt.current < 260) return;
+    if (progress === starsThreshold[2]) finishNow();
+    else generateNextTarget(progress);
+  };
+
+  const mistake = (text, zone = null) => {
+    questionMissedRef.current = true;
+    audio.sfxError();
+    recordWrong({ delayEndMs:650 });
+    setWrongBtnKey(zone);
+    setConceptTip({text, id:Date.now()});
   };
 
   const { start: startDial, isDragging } = useDialGesture({
@@ -245,96 +203,48 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   };
 
   const handleLockAngle = () => {
-    if (isDragging || isLockedRef.current || !question || stage !== 'rotate' || (!isRelaxMode && lives <= 0)) return;
-    if (question.phase === 0) {
-      if (currentAngle === question.deg) {
-        if (showGuide) dismissGuide();
-        setConceptTip(null);
-        audio.sfxMatch();
-        setStage('quadrant');
-        setFeedbackAnim('animate-correct');
-        setTimeout(() => setFeedbackAnim(''), 260);
+    if (isDragging || isLockedRef.current || stage !== 'rotate' || (!isRelaxMode && lives <= 0)) return;
+    if (showGuide) dismissGuide();
+    const feedback = angleFeedback(question.deg,currentAngle);
+    if (feedback) {
+      // 只差一格時讓玩家自行微調，保留圈數、預判與連對紀錄。
+      if (feedback.fine) {
+        audio.sfxClick();
+        setConceptTip({ ...feedback, id:Date.now() });
       } else {
-        audio.sfxError();
-        questionMissedRef.current = true;
-        const { gameOver } = recordWrong({ delayEndMs: 480 });
-        const sameRay = (((currentAngle - question.deg) % 360) + 360) % 360 === 0;
-        const oppSign = (currentAngle > 0 && question.deg < 0) || (currentAngle < 0 && question.deg > 0);
-        const tipMsg = oppSign
-          ? (question.deg < 0 ? '負角要順時針旋轉！' : '正角要逆時針旋轉！')
-          : sameRay
-          ? `終邊相同，但圈數還差 ${Math.abs(question.deg - currentAngle) / 360} 圈（目標 ${question.deg}°）`
-          : `目前停在 ${currentAngle}°，目標為 ${question.deg}°`;
-        setConceptTip({ text: tipMsg, id: Date.now() });
-        setFeedbackAnim('animate-shake');
-        if (!gameOver) {
-          setTimeout(() => setFeedbackAnim(''), 360);
-        }
+        mistake(feedback.text);
       }
       return;
     }
-
-    // Phase 1 & 2：於鎖定終邊時同時驗證「角度」與「先前預判亮起的象限/軸上」
-    const angleOk = currentAngle === question.deg;
-    const quadOk = chosenQuadrant === question.ans;
-    if (angleOk && quadOk) {
+    if (qPhase === 0) {
+      audio.sfxMatch();
+      setConceptTip(null);
+      setStage('quadrant');
+    } else if (chosenQuadrant === question.ans) {
       finishQuestion();
     } else {
-      audio.sfxError();
-      questionMissedRef.current = true;
-      const { gameOver } = recordWrong({ delayEndMs: 480 });
-      let tipMsg = '';
-      if (!angleOk) {
-        const sameRay = (((currentAngle - question.deg) % 360) + 360) % 360 === 0;
-        const oppSign = (currentAngle > 0 && question.deg < 0) || (currentAngle < 0 && question.deg > 0);
-        tipMsg = oppSign
-          ? (question.deg < 0 ? '負角要順時針旋轉！' : '正角要逆時針旋轉！')
-          : sameRay
-          ? `終邊相同，但圈數還差 ${Math.abs(question.deg - currentAngle) / 360} 圈（目標 ${question.deg}°）`
-          : `目前停在 ${currentAngle}°，目標為 ${question.deg}°`;
-      } else {
-        tipMsg = question.ans === 'axis'
-          ? `終邊已在 ${question.deg}°，但預判錯囉！此角落在${question.label}，請重選後再鎖定！`
-          : `終邊已在 ${question.deg}°，但預判錯囉！實際落在${question.label}，請重選後再鎖定！`;
-        if (!gameOver) {
-          setStage('quadrant');
-        }
-      }
-      setConceptTip({ text: tipMsg, id: Date.now() });
-      setFeedbackAnim('animate-shake');
-      if (!gameOver) {
-        setTimeout(() => setFeedbackAnim(''), 360);
-      }
+      const hint = question.ans === 'axis' || axisLabels[question.ans]
+        ? '這是軸上角，請再確認正負方向。'
+        : '請用同界角 '+question.std+'° 再判斷象限。';
+      mistake('角度正確。'+hint, chosenQuadrant);
+      setChosenQuadrant(null);
+      setStage('quadrant');
     }
   };
 
-  const handleSelectQuadrant = (choiceKey) => {
-    if (isLockedRef.current || !question || stage !== 'quadrant' || (!isRelaxMode && lives <= 0)) return;
-    if (question.phase === 0) {
-      if (choiceKey === question.ans) {
-        setConceptTip(null);
-        setWrongBtnKey(null);
-        setChosenQuadrant(choiceKey);
-        finishQuestion();
-      } else {
-        audio.sfxError();
-        questionMissedRef.current = true;
-        setWrongBtnKey(choiceKey);
-        const { gameOver } = recordWrong({ delayEndMs: 480 });
-        const tipMsg = `${question.deg}° 同界角為 ${question.std}°，落在${question.label}！`;
-        setConceptTip({ text: tipMsg, id: Date.now() });
-        setFeedbackAnim('animate-shake');
-        if (!gameOver) {
-          setTimeout(() => { setFeedbackAnim(''); setWrongBtnKey(null); }, 350);
-        }
-      }
-    } else {
-      // Phase 1 & 2：預判不直接扣心，先亮起該象限/軸線並解鎖旋鈕讓玩家轉過去驗證！
-      if (showGuide) dismissGuide();
+  const handleSelectQuadrant = key => {
+    if (isLockedRef.current || stage !== 'quadrant' || (!isRelaxMode && lives <= 0)) return;
+    if (showGuide) dismissGuide();
+    if (qPhase === 0 && key !== question.ans) {
+      mistake('沿著藍色終邊看位置，'+question.deg+'° 落在'+question.label+'。', key);
+      return;
+    }
+    setChosenQuadrant(key);
+    setConceptTip(null);
+    setWrongBtnKey(null);
+    if (qPhase === 0) finishQuestion();
+    else {
       audio.sfxSelect();
-      setConceptTip(null);
-      setWrongBtnKey(null);
-      setChosenQuadrant(choiceKey);
       setStage('rotate');
     }
   };
@@ -347,25 +257,23 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const dialInteractive = stage === 'rotate' && !isLockedSuccess;
   const showTerminal = Boolean(question) && (qPhase === 0 || stage === 'rotate' || isLockedSuccess);
 
-  const generateSpiral = () => {
-    if (currentAngle === 0) return "";
+  const echo = isLockedSuccess && question?.echo;
+  const generateSpiral = (deg, baseR, growth) => {
+    const steps = Math.max(20,Math.ceil(Math.abs(deg)/3));
     const points = [];
-    const steps = Math.max(20, Math.floor(Math.abs(currentAngle) / 3));
-    const baseR = 24, maxGrowth = 112;
-    const totalRotations = Math.abs(currentAngle) / 360;
-    const growthPerRotation = Math.min(15, maxGrowth / Math.max(1, totalRotations));
-    for (let i = 0; i <= steps; i++) {
-      const angleAtStep = (i / steps) * currentAngle;
-      const radAtStep = (angleAtStep * Math.PI) / 180;
-      const currentR = baseR + (Math.abs(angleAtStep) / 360) * growthPerRotation;
-      points.push(`${origin.x + currentR * Math.cos(radAtStep)},${origin.y - currentR * Math.sin(radAtStep)}`);
+    for (let i=0; i<=steps; i++) {
+      const rad = deg * Math.PI / 180 * i/steps;
+      const radius = baseR + growth*i/steps;
+      points.push(`${origin.x + radius*Math.cos(rad)},${origin.y - radius*Math.sin(rad)}`);
     }
-    return `M ${origin.x + baseR},${origin.y} L ${points.join(' ')}`;
+    return 'M ' + points.join(' L ');
   };
 
-  const stepBadgeText = qPhase === 0
-    ? (stage === 'rotate' ? '步驟 1/2：轉動終邊' : '步驟 2/2：選象限／軸上')
-    : (stage === 'quadrant' ? '步驟 1/2：預判象限／軸上' : '步驟 2/2：轉旋鈕驗證');
+  const picking = stage === 'quadrant' && !isLockedSuccess;
+  const zoneState = { split:qPhase > 0, picking, selected:chosenQuadrant, solved:isLockedSuccess };
+  const stepBadgeText = isLockedSuccess ? '驗證通過' : qPhase === 0
+    ? (stage === 'rotate' ? '① 轉動終邊' : '② 判斷位置')
+    : (stage === 'quadrant' ? '① 預判位置' : '② 旋轉驗證');
 
   return (
     <div ref={containerRef} className="w-full h-full flex-1 flex flex-col justify-between pt-0.5 pb-1 relative animate-jelly min-h-0">
@@ -388,7 +296,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       )}
 
       {gameState === 'playing' && question && (
-        <div className={`flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden pb-0.5 ${feedbackAnim}`}>
+        <div className={`flex-1 min-h-0 flex flex-col justify-between gap-2 overflow-hidden pb-0.5 ${isLockedSuccess ? 'animate-correct' : ''}`}>
           <GameHUD
             progress={progress}
             starsThreshold={starsThreshold}
@@ -400,12 +308,12 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             onOpenGuide={openGuide}
           />
 
-          <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-indigo-950 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${isLockedSuccess ? 'ring-4 ring-emerald-400/75' : ''}`}>
-            <StagePhaseStrip phase={qPhase} labels={['先轉 5° 旋鈕 • 再選象限／軸上', '先預判象限／軸上 • 再轉盤驗證', '多圈角度 • 一圈 360°，終邊相同']} />
+          <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-indigo-950 shadow-xl flex flex-col overflow-hidden lv7-lesson transition-shadow duration-150 ${isLockedSuccess ? 'ring-4 ring-emerald-400/75' : ''}`}>
+            <StagePhaseStrip phase={qPhase} labels={['正角與負角','象限與半軸','多圈角與同界角'].map(label=>'第 '+question.number+' / 9 題 ・ '+label)} />
             <div data-coach="lv7-target" className="bg-gradient-to-r from-sky-600 to-indigo-700 py-2 px-3.5 flex justify-between items-center text-white border-b-2 border-indigo-800 shrink-0">
               <div className="flex items-center gap-2">
                 <span className="text-[11px] bg-white/15 px-2 py-0.5 rounded-lg font-black">目標角</span>
-                <span className="text-2xl sm:text-3xl font-mono font-black text-white tracking-wider drop-shadow">{question.deg}°</span>
+                <span data-lv7-angle="" className="text-2xl sm:text-3xl font-mono font-black text-white tracking-wider drop-shadow">{question.deg}°</span>
               </div>
               <div className="flex items-center gap-2">
                 {stage === 'rotate' ? (
@@ -426,12 +334,11 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
               </div>
             </div>
 
-            {/* 座標與外環旋鈕畫板（五大區域無虛線設計） */}
+            {/* 坐標與外環旋鈕畫板 */}
             <div data-board="main"
-              data-coach="lv7-canvas"
+              data-coach="lv7-canvas" onClick={isLockedSuccess ? advance : undefined}
               className="relative w-full flex-1 min-h-0 bg-white flex items-center justify-center overflow-hidden"
             >
-              <HintBanner tip={conceptTip} />
               <svg
                 viewBox={`0 0 ${width} ${height}`}
                 preserveAspectRatio="xMidYMid meet"
@@ -446,6 +353,11 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                   <marker id="arrowHeadLv7" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                     <path d="M 0 0 L 10 5 L 0 10 z" fill="#f59e0b" />
                   </marker>
+                  {echo && echoColors.map((color,i)=>(
+                    <marker key={i} id={'echoArrow'+i} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.8" markerHeight="3.8" orient="auto">
+                      <path d="M 0 0 L 10 5 L 0 10 z" fill={color} />
+                    </marker>
+                  ))}
                   <linearGradient id="bezelMetalLv7" x1="0%" y1="0%" x2="100%" y2="100%">
                     <stop offset="0%" stopColor="#cbd5e1" />
                     <stop offset="50%" stopColor="#f8fafc" />
@@ -454,97 +366,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                 </defs>
                 <rect width="100%" height="100%" fill="url(#gridLv7)" />
 
-                {/* 第 5 區（底層）：統一「座標大十字 ＋ 中央圓」象限角點擊區（退入底層不遮擋座標軸／終邊／螺旋角，採群組透明度避免交點疊色＋React 狀態確保懸停 100% 亮起） */}
-                {(stage === 'quadrant' || (isLockedSuccess && chosenQuadrant === 'axis')) && (() => {
-                  const isLit = chosenQuadrant === 'axis';
-                  const isPickable = stage === 'quadrant' && !isLockedSuccess;
-                  const isSweeping = stage === 'quadrant' && !chosenQuadrant && !isLockedSuccess;
-                  const isWrongFlash = wrongBtnKey === 'axis';
-                  const isSuccessLit = isLockedSuccess && isLit;
-                  const baseColor = isWrongFlash ? '#f43f5e' : isSuccessLit ? '#10b981' : '#38bdf8';
-                  const baseOpacity = isWrongFlash ? 0.28 : isSuccessLit ? 0.34 : isLit ? 0.34 : (hoveredAxis && isPickable) ? 0.26 : 0.11;
-                  return (
-                    <g
-                      key={`axis-sweep-${progress}-${stage}-${sweepSeq}`}
-                      className={isPickable ? 'cursor-pointer' : 'pointer-events-none'}
-                      onPointerEnter={isPickable ? () => setHoveredAxis(true) : undefined}
-                      onPointerLeave={() => setHoveredAxis(false)}
-                      onClick={isPickable ? (e) => { e.stopPropagation(); setHoveredAxis(false); handleSelectQuadrant('axis'); } : undefined}
-                    >
-                      {/* 統一群組透明度：大十字感應條 ＋ 中央圓完全無接縫、無邊線、不遮擋上層座標軸 */}
-                      <g opacity={baseOpacity} style={{ transition: 'opacity 150ms ease' }}>
-                        <rect x="24" y="256" width="492" height="28" rx="14" fill={baseColor} stroke="none" />
-                        <rect x="256" y="24" width="28" height="492" rx="14" fill={baseColor} stroke="none" />
-                        <circle cx="270" cy="270" r="46" fill={baseColor} stroke="none" />
-                      </g>
-                      {/* 輪動高亮層（0s 第 1 拍先高亮一圈） */}
-                      {isSweeping && !isWrongFlash && (
-                        <g style={{ animationDelay: '0s' }} className="animate-quad-sweep pointer-events-none">
-                          <g opacity="0.42">
-                            <rect x="24" y="256" width="492" height="28" rx="14" fill="#38bdf8" stroke="none" />
-                            <rect x="256" y="24" width="28" height="492" rx="14" fill="#38bdf8" stroke="none" />
-                            <circle cx="270" cy="270" r="46" fill="#38bdf8" stroke="none" />
-                          </g>
-                        </g>
-                      )}
-                      {/* 底層柔和浮水印字樣 */}
-                      <text x="270" y="254" fill={isWrongFlash ? '#be123c' : isSuccessLit ? '#047857' : '#0369a1'} fontSize="13" fontWeight="900" textAnchor="middle" dominantBaseline="middle" opacity="0.72" className="pointer-events-none">軸上</text>
-                      <text x="270" y="288" fill={isWrongFlash ? '#9f1239' : isSuccessLit ? '#059669' : '#0284c7'} fontSize="11" fontWeight="900" textAnchor="middle" dominantBaseline="middle" opacity="0.68" className="pointer-events-none">象限角</text>
-                    </g>
-                  );
-                })()}
-
-                {/* 第 1～4 區（底層）：大圓扇環無邊線象限（內半徑 66 留白圓心、外半徑 246 與第 5 區大十字齊平構成大圓） */}
-                <g key={`sweep-${progress}-${stage}-${sweepSeq}`}>
-                {[
-                  { key: '1', sx: 1,  sy: -1, delay: '0.22s' },
-                  { key: '2', sx: -1, sy: -1, delay: '0.40s' },
-                  { key: '3', sx: -1, sy: 1,  delay: '0.58s' },
-                  { key: '4', sx: 1,  sy: 1,  delay: '0.76s' }
-                ].map(sec => {
-                  const rIn = 66, rOut = 246, gap = 28;
-                  const dxIn = Math.sqrt(rIn * rIn - gap * gap);
-                  const dxOut = Math.sqrt(rOut * rOut - gap * gap);
-                  const p1x = 270 + sec.sx * dxIn,  p1y = 270 + sec.sy * gap;
-                  const p2x = 270 + sec.sx * dxOut, p2y = 270 + sec.sy * gap;
-                  const p3x = 270 + sec.sx * gap,   p3y = 270 + sec.sy * dxOut;
-                  const p4x = 270 + sec.sx * gap,   p4y = 270 + sec.sy * dxIn;
-                  const outerSweep = (sec.sx * sec.sy > 0) ? 1 : 0;
-                  const innerSweep = 1 - outerSweep;
-                  const dPath = `M ${p1x} ${p1y} L ${p2x} ${p2y} A ${rOut} ${rOut} 0 0 ${outerSweep} ${p3x} ${p3y} L ${p4x} ${p4y} A ${rIn} ${rIn} 0 0 ${innerSweep} ${p1x} ${p1y} Z`;
-                  const isLit = chosenQuadrant === sec.key;
-                  const isSuccessLit = isLockedSuccess && isLit;
-                  const isPickable = stage === 'quadrant' && !isLockedSuccess;
-                  const isSweeping = stage === 'quadrant' && !chosenQuadrant && !isLockedSuccess;
-                  const isWrongFlash = wrongBtnKey === sec.key;
-                  return (
-                    <g key={`sec-${sec.key}`}>
-                      <path
-                        d={dPath}
-                        fill={
-                          isWrongFlash ? 'rgba(244, 63, 94, 0.28)' :
-                          isSuccessLit ? 'rgba(16, 185, 129, 0.34)' :
-                          isLit ? 'rgba(56, 189, 248, 0.34)' :
-                          stage === 'quadrant' && !isLockedSuccess ? 'rgba(56, 189, 248, 0.11)' :
-                          'transparent'
-                        }
-                        stroke="none"
-                        className={isPickable ? 'cursor-pointer hover:fill-sky-400/25 transition-colors' : 'pointer-events-none'}
-                        onClick={isPickable ? () => handleSelectQuadrant(sec.key) : undefined}
-                      />
-                      {isSweeping && !isWrongFlash && (
-                        <path
-                          d={dPath}
-                          fill="rgba(56, 189, 248, 0.42)"
-                          stroke="none"
-                          style={{ animationDelay: sec.delay }}
-                          className="animate-quad-sweep pointer-events-none"
-                        />
-                      )}
-                    </g>
-                  );
-                })}
-                </g>
+                <Level7Zones {...zoneState} wrong={wrongBtnKey} onSelect={handleSelectQuadrant} sweep={sweepSeq} />
 
                 {/* 外環金屬齒紋旋鈕軌道（r = 200~224，pointer-events-none 避免擋住大扇環外側點擊） */}
                 <circle cx={270} cy={270} r={212} fill="none" stroke="url(#bezelMetalLv7)" strokeWidth="24" opacity={dialInteractive ? 0.92 : 0.35} className="pointer-events-none" />
@@ -568,15 +390,10 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                   );
                 })}
 
-                {/* 固定座標軸與象限字樣（pointer-events-none 確保不攔截底層五大區懸停與點擊） */}
-                <line x1={65} y1={270} x2={475} y2={270} stroke={isLockedSuccess && chosenQuadrant === 'axis' ? '#10b981' : chosenQuadrant === 'axis' ? '#0284c7' : '#64748b'} strokeWidth={chosenQuadrant === 'axis' ? '5' : '2.5'} className="pointer-events-none" />
-                <line x1={270} y1={65} x2={270} y2={475} stroke={isLockedSuccess && chosenQuadrant === 'axis' ? '#10b981' : chosenQuadrant === 'axis' ? '#0284c7' : '#64748b'} strokeWidth={chosenQuadrant === 'axis' ? '5' : '2.5'} className="pointer-events-none" />
-                <text x="462" y="256" fill={isLockedSuccess && chosenQuadrant === 'axis' ? '#059669' : chosenQuadrant === 'axis' ? '#0369a1' : '#475569'} fontSize="20" fontWeight="900" className="pointer-events-none">x</text>
-                <text x="282" y="82" fill={isLockedSuccess && chosenQuadrant === 'axis' ? '#059669' : chosenQuadrant === 'axis' ? '#0369a1' : '#475569'} fontSize="20" fontWeight="900" className="pointer-events-none">y</text>
-                <text x="359" y="181" fill={isLockedSuccess && chosenQuadrant === '1' ? '#047857' : chosenQuadrant === '1' || stage === 'quadrant' ? '#0369a1' : '#cbd5e1'} fontSize="44" fontWeight="900" textAnchor="middle" dominantBaseline="middle" opacity={chosenQuadrant === '1' ? 0.98 : stage === 'quadrant' ? 0.85 : 0.75} className="pointer-events-none">I</text>
-                <text x="181" y="181" fill={isLockedSuccess && chosenQuadrant === '2' ? '#047857' : chosenQuadrant === '2' || stage === 'quadrant' ? '#0369a1' : '#cbd5e1'} fontSize="44" fontWeight="900" textAnchor="middle" dominantBaseline="middle" opacity={chosenQuadrant === '2' ? 0.98 : stage === 'quadrant' ? 0.85 : 0.75} className="pointer-events-none">II</text>
-                <text x="181" y="359" fill={isLockedSuccess && chosenQuadrant === '3' ? '#047857' : chosenQuadrant === '3' || stage === 'quadrant' ? '#0369a1' : '#cbd5e1'} fontSize="44" fontWeight="900" textAnchor="middle" dominantBaseline="middle" opacity={chosenQuadrant === '3' ? 0.98 : stage === 'quadrant' ? 0.85 : 0.75} className="pointer-events-none">III</text>
-                <text x="359" y="359" fill={isLockedSuccess && chosenQuadrant === '4' ? '#047857' : chosenQuadrant === '4' || stage === 'quadrant' ? '#0369a1' : '#cbd5e1'} fontSize="44" fontWeight="900" textAnchor="middle" dominantBaseline="middle" opacity={chosenQuadrant === '4' ? 0.98 : stage === 'quadrant' ? 0.85 : 0.75} className="pointer-events-none">IV</text>
+                <g fill="#475569" fontSize="20" fontWeight="900" className="pointer-events-none">
+                  <text x="459" y="255">x</text>
+                  <text x="282" y="83">y</text>
+                </g>
 
                 {/* 15° 放射刻度（固定不動） */}
                 {rayAngles.map(deg => {
@@ -589,7 +406,7 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                       <line
                         x1={270} y1={270}
                         x2={270 + R * Math.cos(rRad)} y2={270 - R * Math.sin(rRad)}
-                        stroke="#94a3b8"
+                        stroke={isAxis ? '#475569' : '#94a3b8'}
                         strokeWidth={isAxis ? 2.5 : 1.5}
                         strokeDasharray={isAxis ? "none" : "4 5"}
                         opacity="0.65"
@@ -614,17 +431,30 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                 {/* 紅色始邊 */}
                 <g className="pointer-events-none">
                   <line x1={270} y1={270} x2={456} y2={270} stroke="#ef4444" strokeWidth="7" strokeLinecap="round" />
-                  <rect x="394" y="280" width="48" height="22" fill="white" stroke="#ef4444" strokeWidth="1.5" rx="6" />
-                  <text x="418" y="295" fill="#b91c1c" fontSize="17" fontWeight="900" textAnchor="middle">始邊</text>
+                  {showTerminal && !echo && (
+                    <g transform={`translate(365 ${Math.sin(currentRad)<0 ? 248 : 292})`}>
+                      <rect x="-24" y="-11" width="48" height="22" fill="white" stroke="#ef4444" strokeWidth="1.5" rx="6" />
+                      <text y="5" fill="#b91c1c" fontSize="16" fontWeight="900" textAnchor="middle">始邊</text>
+                    </g>
+                  )}
                 </g>
+
+                <Level7Labels {...zoneState} />
 
                 {/* 終邊與螺旋角（Phase 1/2 預判階段隱藏） */}
                 {showTerminal ? (
                   <g className="pointer-events-none">
-                    <path d={generateSpiral()} fill="none" stroke={isLockedSuccess ? "#fbbf24" : "#f59e0b"} strokeWidth={isLockedSuccess ? "6" : "4.5"} strokeLinecap="round" strokeLinejoin="round" markerEnd="url(#arrowHeadLv7)" />
                     <line x1={270} y1={270} x2={ptTerminal.x} y2={ptTerminal.y} stroke={isLockedSuccess ? "#f59e0b" : "#2563eb"} strokeWidth={isLockedSuccess ? "10" : "7.5"} strokeLinecap="round" />
+                    {echo ? echo.map((deg,i)=>(
+                      <path key={deg} data-echo-path={deg} pathLength="1" d={generateSpiral(deg,27+i*36,25)}
+                        fill="none" stroke={echoColors[i]} strokeWidth="5" strokeLinecap="round"
+                        markerEnd={`url(#echoArrow${i})`} style={{animationDelay:i*150+'ms'}} />
+                    )) : currentAngle !== 0 && (
+                      <path d={generateSpiral(currentAngle,32,Math.min(75,Math.abs(currentAngle)/12))}
+                        fill="none" stroke="#f59e0b" strokeWidth="4.5" strokeLinecap="round" markerEnd="url(#arrowHeadLv7)" />
+                    )}
                     <circle cx={270} cy={270} r="6.5" fill="#1e293b" stroke="#ffffff" strokeWidth="2.5" />
-                    <g transform={`translate(${270 + 122 * Math.cos(currentRad)}, ${270 - 122 * Math.sin(currentRad)})`} className="pointer-events-none">
+                    <g transform={`translate(${270 + 156 * Math.cos(currentRad)}, ${270 - 156 * Math.sin(currentRad)})`} className="pointer-events-none">
                       <rect x="-24" y="-11" width="48" height="22" fill="white" stroke={isLockedSuccess ? "#d97706" : "#2563eb"} strokeWidth="1.8" rx="6" />
                       <text x="0" y="1" fill={isLockedSuccess ? "#b45309" : "#1d4ed8"} fontSize="14" fontWeight="900" textAnchor="middle" dominantBaseline="middle">終邊</text>
                     </g>
@@ -652,29 +482,39 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
               </svg>
             </div>
 
-            {/* 底部固定操作區 */}
-            <div className="bg-slate-50 border-t-2 border-slate-200 p-2 shrink-0">
-              {stage === 'rotate' ? (
-                <AngleSteps turns={qPhase === 2} onStep={stepAngle} disabled={isDragging || isLockedSuccess}>
-                <button
-                  type="button"
-                  data-coach="lv7-lock-btn"
-                  onClick={handleLockAngle}
-                  disabled={isLockedSuccess}
-                  className={`w-full py-3.5 rounded-2xl font-black text-base tracking-wider shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 ${
-                    isLockedSuccess
-                      ? 'bg-emerald-500 border-b-4 border-emerald-700 text-white'
-                      : 'btn-3d-blue text-white'
-                  }`}
-                >
-                  <span>{qPhase === 2 ? (isLockedSuccess ? '驗證通過' : `鎖定 ${currentAngle}°`) : isLockedSuccess ? '✨ 終邊驗證通過！' : `鎖定終邊（${currentAngle}°）`}</span>
+            <div className="lv7-controls bg-slate-50 border-t-2 border-slate-200 shrink-0">
+              {isLockedSuccess ? (
+                <button type="button" data-hint="success" onClick={advance}
+                  className="lv7-result bg-emerald-50 border-2 border-emerald-400 rounded-xl text-emerald-950 font-bold">
+                  <span className="font-serif font-black">{angleBreakdown(question.deg)}</span>
+                  <span>{question.deg === question.std ? '' : question.std + '°・'}{question.label}</span>
+                  {echo && <span data-echo="" className="text-sky-900">
+                    同界角 {echo.map((d,i)=><span key={d} style={{color:echoColors[i]}}>{d}°</span>)}
+                  </span>}
+                  <span className="text-emerald-700 text-xs">{progress === 9 ? '輕點查看結算' : '輕點繼續'} ▸</span>
                 </button>
-                </AngleSteps>
               ) : (
-                <div className="w-full py-3.5 px-3 rounded-2xl bg-sky-50 border border-sky-300 text-sky-900 font-black text-sm text-center flex items-center justify-center gap-1.5">
-                  <span>👆</span>
-                  <span>點擊畫板第 I～IV 象限，或「大十字／圓心」選象限角</span>
-                </div>
+                <>
+                  <div className="lv7-note" role="status">
+                    {conceptTip ? <span key={conceptTip.id} data-hint="hint"
+                      className={conceptTip.fine ? 'text-sky-800' : 'text-amber-900'}>{conceptTip.text}</span>
+                      : stage === 'quadrant' ? (qPhase ? '點選象限或帶正負號的半軸' : '點選終邊所在的象限或坐標軸')
+                      : qPhase ? <span>預判　<strong>{axisLabels[chosenQuadrant] || '第 '+['','I','II','III','IV'][chosenQuadrant]+' 象限'}</strong></span>
+                      : '逆時針為正，順時針為負'}
+                  </div>
+                  {stage === 'rotate' ? (
+                    <AngleSteps turns={qPhase === 2} onStep={stepAngle} disabled={isDragging}>
+                      <button type="button" data-coach="lv7-lock-btn" onClick={handleLockAngle} disabled={isDragging}
+                        className="w-full rounded-xl font-black shadow-md active:scale-95 btn-3d-blue text-white">
+                        {qPhase === 2 ? `鎖定 ${currentAngle}°` : `鎖定終邊（${currentAngle}°）`}
+                      </button>
+                    </AngleSteps>
+                  ) : (
+                    <div className="lv7-select bg-sky-50 border border-sky-300 text-sky-900 rounded-xl font-bold">
+                      {qPhase ? '先預判，再旋轉驗證' : '角度已鎖定，請判斷終邊位置'}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -691,7 +531,6 @@ const Level07 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={7} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

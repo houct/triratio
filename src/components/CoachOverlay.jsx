@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { SqrtText } from './MathText.jsx';
 
 // ==================== 極簡手遊風：SVG 羽化多點聚光燈 + 蘋果觸控圓點 + 純文字步驟卡 ====================
 const CoachOverlay = ({ containerRef, active, mode = 'spotlight', steps = [], onDismiss }) => {
@@ -150,7 +151,7 @@ const CoachOverlay = ({ containerRef, active, mode = 'spotlight', steps = [], on
                 <span className="w-5 h-5 rounded-full bg-amber-100 border border-amber-300/80 text-amber-800 text-[11px] font-mono font-black flex items-center justify-center shrink-0 mt-0.5">
                   {idx + 1}
                 </span>
-                <span className="text-[13px] font-bold text-slate-800 leading-snug">{s.desc || s.text}</span>
+                <span className="text-[13px] font-bold text-slate-800 leading-snug"><SqrtText text={s.desc || s.text} /></span>
               </div>
             ))}
           </div>
@@ -357,7 +358,7 @@ const CoachOverlay = ({ containerRef, active, mode = 'spotlight', steps = [], on
               <span className="text-[10px] font-mono font-black text-amber-800 bg-amber-100 border border-amber-300/80 px-1.5 py-0.5 rounded-md shrink-0">
                 {curIdx + 1}/{steps.length}
               </span>
-              <span className="text-[13px] font-bold text-slate-800 leading-snug">{curStep.desc || curStep.text}</span>
+              <span className="text-[13px] font-bold text-slate-800 leading-snug"><SqrtText text={curStep.desc || curStep.text} /></span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <button

@@ -9,7 +9,7 @@ import { SvgSqrtLabel } from '../../components/SvgSqrtLabel.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
 import { shuffle } from '../../utils/shuffle.js';
 import { cosineTask, LV17_COS_P0_EXPLORE, LV17_COS_P1_COS, LV17_COS_P1_SIDE, LV17_COS_P2 } from './Level17Questions.js';
 
@@ -98,8 +98,6 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setConceptTip(null);
     pendingNextRef.current = null;
   };
-
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || solvedAns));
 
   const startGame = () => {
     deckRef.current = buildDeck();
@@ -882,7 +880,6 @@ const Level17 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={17} practiceSec={practiceSec}
           score={finalScore} baseScore={baseScore} earnedStars={earnedStars}
           correctCount={correctCount} correctedCount={correctedCount} wrongCount={wrongCount} lives={lives}
           progress={progress} targetTotal={starsThreshold[2]} elapsedSec={elapsedSec}

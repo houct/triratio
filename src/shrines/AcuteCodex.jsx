@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { FracText, SqrtText } from '../components/MathText.jsx';
+import { SvgSqrtLabel } from '../components/SvgSqrtLabel.jsx';
 import { audio } from '../core/AudioEngine.js';
 
 const AcuteCodex = ({ open, onClose }) => {
@@ -26,7 +27,7 @@ const AcuteCodex = ({ open, onClose }) => {
             { id: 3, label: '3.畢氏' },
             { id: 4, label: '4.特殊角' },
             { id: 5, label: '5.三大關係' },
-            { id: 6, label: '6.知一求一' }
+            { id: 6, label: '6.知一求二' }
           ].map(tab => (
             <button
               key={tab.id}
@@ -144,7 +145,7 @@ const AcuteCodex = ({ open, onClose }) => {
                     <text x="84" y="34" fill="#92400e" fontSize="9" fontWeight="900">45°</text>
                     <text x="59" y="86" fill="#b45309" fontSize="11" fontWeight="900" textAnchor="middle">1</text>
                     <text x="105" y="47" fill="#b45309" fontSize="11" fontWeight="900">1</text>
-                    <text x="50" y="39" fill="#d97706" fontSize="11" fontWeight="900">√2</text>
+                    <SvgSqrtLabel x={43} y={36} fill="#b45309" stroke="none" fontSize={12} text="√2" />
                   </svg>
                   <div className="text-xs font-mono font-black text-amber-900"><SqrtText text="1 : 1 : √2" /></div>
                 </div>
@@ -154,7 +155,7 @@ const AcuteCodex = ({ open, onClose }) => {
                     <polyline points="92,74 92,64 102,64" fill="none" stroke="#b45309" strokeWidth="1.8" />
                     <text x="30" y="69" fill="#92400e" fontSize="9" fontWeight="900">30°</text>
                     <text x="89" y="40" fill="#92400e" fontSize="9" fontWeight="900">60°</text>
-                    <text x="57" y="86" fill="#b45309" fontSize="11" fontWeight="900" textAnchor="middle">√3</text>
+                    <SvgSqrtLabel x={57} y={88} fill="#b45309" stroke="none" fontSize={12} anchor="middle" text="√3" />
                     <text x="110" y="51" fill="#b45309" fontSize="11" fontWeight="900">1</text>
                     <text x="49" y="42" fill="#d97706" fontSize="11" fontWeight="900">2</text>
                   </svg>
@@ -253,7 +254,7 @@ const AcuteCodex = ({ open, onClose }) => {
                     <span>tan θ =</span><FracText value="3/4" size="md" />
                   </div>
                 </div>
-                <div className="text-xs font-bold text-slate-600 text-center">熟記 3-4-5、5-12-13、8-15-17、7-24-25 可秒殺！</div>
+                <div className="text-xs font-bold text-slate-600 text-center">第三邊也可能是根式。例如兩股為 1、2，斜邊為 <SqrtText text="√5" />。</div>
               </div>
             </div>
           )}

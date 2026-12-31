@@ -8,7 +8,7 @@ import { SvgSqrtLabel } from '../../components/SvgSqrtLabel.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
 import { SurveyTriangle } from './SurveyTriangle.jsx';
 import { drawSurvey, surveyReason } from './Level18Questions.js';
 
@@ -87,8 +87,6 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setConceptTip(null);
     pendingNextRef.current = null;
   };
-
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || solvedAns));
 
   const startGame = () => {
     bagRefs.current = { 0: [], 1: [], 2: [] };
@@ -572,7 +570,7 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                       </text>
                     </g>
                   ) : solvedAns ? (
-                    <SvgSqrtLabel x={315} y={110} anchor="middle" baseline="middle" fill="#6ee7b7" stroke="none" text={`${solvedAns}m`} fontSize={14} />
+                    <SvgSqrtLabel x={315} y={110} anchor="middle" baseline="middle" fill="#6ee7b7" stroke="none" text={`${solvedAns}m`} fontSize={13} />
                   ) : (
                     <text x="316" y="114" fill="#7dd3fc" fontSize="14.5" fontWeight="900" textAnchor="middle" className="font-mono">
                       h = ?
@@ -785,7 +783,6 @@ const Level18 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={18} practiceSec={practiceSec}
           score={finalScore} baseScore={baseScore} earnedStars={earnedStars}
           correctCount={correctCount} correctedCount={correctedCount} wrongCount={wrongCount} lives={lives}
           progress={progress} targetTotal={starsThreshold[2]} elapsedSec={elapsedSec}

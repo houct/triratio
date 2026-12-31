@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FracText, SqrtText } from '../components/MathText.jsx';
+import { SvgSqrtLabel } from '../components/SvgSqrtLabel.jsx';
 import { audio } from '../core/AudioEngine.js';
 
 const AngleDial = ({ open, onClose }) => {
@@ -164,7 +165,7 @@ const AngleDial = ({ open, onClose }) => {
                           <span className={`text-2xl font-mono font-black leading-tight ${dialAngle >= 0 ? 'text-amber-400' : 'text-rose-400'}`}>{dialAngle}°</span>
                           <span className="text-xs font-bold text-slate-300 truncate">{turnDesc}</span>
                         </div>
-                        <div className="text-xs text-slate-300 font-bold">最小正同界角：<span className="text-white font-mono">{principal}°</span></div>
+                        <div className="text-xs text-slate-300 font-bold">最小正同界角 <span className="text-white font-mono">{principal || 360}°</span></div>
                       </div>
                       <div className="text-right shrink-0">
                         <span className="text-[11px] text-slate-300 block font-bold mb-1">終邊所在位置</span>
@@ -174,7 +175,7 @@ const AngleDial = ({ open, onClose }) => {
                   ) : (
                     <div className="flex flex-col gap-1.5">
                       <div className="flex justify-between items-center text-xs font-mono">
-                        <span className="text-sky-300 font-bold">動徑 r = 5 <span className="font-sans text-[11px] text-slate-300">(r = √(x²+y²) &gt; 0)</span></span>
+                        <span className="text-sky-300 font-bold">動徑 r = 5 <span className="font-sans text-[11px] text-slate-300"><SqrtText text="(r = √(x²+y²) &gt; 0)" /></span></span>
                         <span className="text-amber-300 font-black">P({x5}, {y5})</span>
                       </div>
                       <div className="grid grid-cols-3 gap-1.5 text-center font-mono text-[13px]">
@@ -275,7 +276,7 @@ const AngleDial = ({ open, onClose }) => {
                 </div>
                 <div className="bg-sky-50 border border-sky-200 p-3.5 rounded-2xl text-[13px] text-sky-950 font-bold space-y-2 leading-relaxed">
                   <div>• 終邊重合即為同界角：<span className="font-mono font-black text-indigo-700">θ₁ − θ₂ = 360°k（k ∈ ℤ）</span></div>
-                  <div>• <span className="text-amber-700 font-black">最小正同界角</span>（<span className="font-mono">0° ≤ α &lt; 360°</span>）：以 <span className="font-mono">±360°k</span> 化簡，三角比完全相同。</div>
+                  <div>• <span className="text-amber-700 font-black">最小正同界角</span>滿足 <span className="font-mono">0° &lt; α ≤ 360°</span>。正 x 軸上的最小正同界角是 360°，最小非負同界角是 0°。</div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-center text-xs font-mono font-black">
                   <div className="bg-white border-2 border-rose-200 rounded-xl p-2.5 text-rose-700">
@@ -316,7 +317,7 @@ const AngleDial = ({ open, onClose }) => {
                   </svg>
                 </div>
                 <div className="bg-sky-50 border border-sky-200 p-3.5 rounded-2xl text-[13px] text-sky-950 font-bold space-y-2 leading-relaxed">
-                  <div>• 負角或大角先化簡為最小正同界角（<span className="font-mono font-black text-sky-700">0° ≤ α &lt; 360°</span>），再依終邊位置判別。</div>
+                  <div>• 負角或大角先化簡為最小非負同界角（<span className="font-mono font-black text-sky-700">0° ≤ α &lt; 360°</span>），再依終邊位置判別。</div>
                   <div>• 終邊落在 <span className="font-mono font-black">0°、90°、180°、270°</span> 坐標軸上稱為「<span className="text-rose-600 font-black">象限角</span>」，<span className="text-rose-600 underline">不屬於任何象限</span>。</div>
                 </div>
               </div>
@@ -326,7 +327,7 @@ const AngleDial = ({ open, onClose }) => {
               <div className="space-y-2.5">
                 <div className="bg-slate-50 border-2 border-sky-200 rounded-2xl p-2.5 space-y-2">
                   <div className="flex items-center justify-around gap-2">
-                    <svg viewBox="0 0 175 115" className="w-[144px] h-[96px] shrink-0">
+                    <svg viewBox="0 0 175 115" className="w-[46%] max-w-[156px] h-[96px] shrink-0">
                       <line x1="15" y1="86" x2="160" y2="86" stroke="#94a3b8" strokeWidth="2" />
                       <line x1="125" y1="12" x2="125" y2="106" stroke="#94a3b8" strokeWidth="2" />
                       <polygon points="125,86 45,86 45,40" fill="#e0f2fe" />
@@ -335,14 +336,14 @@ const AngleDial = ({ open, onClose }) => {
                       <line x1="45" y1="86" x2="45" y2="40" stroke="#3b82f6" strokeWidth="3" strokeDasharray="4 3" />
                       <line x1="125" y1="86" x2="45" y2="86" stroke="#10b981" strokeWidth="4" strokeLinecap="round" />
                       <text x="100" y="79" fill="#b45309" fontSize="11" fontWeight="900">30°</text>
-                      <text x="78" y="57" fill="#0284c7" fontSize="11" fontWeight="900">r=2</text>
-                      <text x="29" y="66" fill="#2563eb" fontSize="11" fontWeight="900">y=1</text>
-                      <text x="85" y="102" fill="#059669" fontSize="11" fontWeight="900" textAnchor="middle">x=-√3</text>
+                      <text x="81" y="54" fill="#0284c7" fontSize="12" fontWeight="900">r=2</text>
+                      <text x="16" y="66" fill="#2563eb" fontSize="12" fontWeight="900">y=1</text>
+                      <SvgSqrtLabel x={85} y={105} fill="#047857" stroke="none" fontSize={13} anchor="middle" text="x = -√3" />
                     </svg>
                     <div className="text-xs font-bold text-slate-700 space-y-1.5">
                       <div className="font-black text-[13px] text-sky-900">例：150° 三角比</div>
                       <div>① 參考角為 <span className="text-amber-600 font-black">30°</span></div>
-                      <div>② 第 II 象限：<span className="font-mono">(-<SqrtText text="√3" />, 1, 2)</span></div>
+                      <div>② 第 II 象限<span className="block font-mono whitespace-nowrap mt-1">(<SqrtText text="-√3" />, 1, 2)</span></div>
                     </div>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5 text-center text-xs font-black">

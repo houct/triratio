@@ -8,7 +8,7 @@ import { FracText, SqrtText } from '../../components/MathText.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
 import { shuffle } from '../../utils/shuffle.js';
 import { LV15_AREA_P0_MAX, LV15_AREA_P0_SUPP, LV15_AREA_P1, LV15_AREA_P2_ACUTE, LV15_AREA_P2_OBTUSE } from './Level15Questions.js';
 
@@ -89,8 +89,6 @@ const Level15 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setConceptTip(null);
     pendingNextRef.current = null;
   };
-
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isSolved));
 
   const startGame = () => {
     deckRef.current = buildDeck();
@@ -793,7 +791,6 @@ const Level15 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={15} practiceSec={practiceSec}
           score={finalScore} baseScore={baseScore} earnedStars={earnedStars}
           correctCount={correctCount} correctedCount={correctedCount} wrongCount={wrongCount} lives={lives}
           progress={progress} targetTotal={starsThreshold[2]} elapsedSec={elapsedSec}

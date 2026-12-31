@@ -1,142 +1,119 @@
 import { triangleRatio } from '../../data/ratios.js';
-import { formatRatioChain } from '../../components/MathText.jsx';
-import { centerTriangleBoundingBox, computeOutwardMidPt } from '../../utils/geometry.js';
 import { shuffle } from '../../utils/shuffle.js';
 
-const generateLevel6TripleQuestion = (phase, prevKey = '', bagState = null) => {
-  const triplePool = phase === 0 ? [
-    { opp: 3, adj: 4, hyp: 5 },
-    { opp: 4, adj: 3, hyp: 5 },
-    { opp: 5, adj: 12, hyp: 13 },
-    { opp: 12, adj: 5, hyp: 13 }
-  ] : [
-    { opp: 3, adj: 4, hyp: 5 },
-    { opp: 4, adj: 3, hyp: 5 },
-    { opp: 5, adj: 12, hyp: 13 },
-    { opp: 12, adj: 5, hyp: 13 },
-    { opp: 8, adj: 15, hyp: 17 },
-    { opp: 15, adj: 8, hyp: 17 },
-    { opp: 7, adj: 24, hyp: 25 },
-    { opp: 24, adj: 7, hyp: 25 }
-  ];
-  const funcs = phase <= 1 ? ['sin', 'cos'] : ['sin', 'cos', 'tan'];
+export const level6Thresholds = [3, 6, 9];
+export const roleNames = { opp: '對邊', adj: '鄰邊', hyp: '斜邊' };
+const functions = ['sin', 'cos', 'tan'];
+const triples = [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25]];
+// [已知股, 斜邊]、[兩股]。平方差或平方和都是無須化簡的非完全平方數。
+const legPairs = [[1, 2], [2, 3], [3, 4], [2, 5]];
+const hypPairs = [[1, 2], [1, 3], [2, 3], [1, 4]];
+const coin = () => Math.random() < 0.5;
+const shuffledFuncs = () => shuffle(['sin', 'cos']);
+const root = square => Number.isInteger(Math.sqrt(square)) ? String(Math.sqrt(square)) : '√' + square;
+const fraction = (num, den) => den === '1' ? num : num + '/' + den;
 
-  // 依斜邊家族（5 / 13 / 17 / 25）洗牌袋不放回抽樣，徹底避免連兩題同一組三邊比
-  const familyHyps = phase === 0 ? [5, 13] : [5, 13, 17, 25];
-  let chosenHyp;
-  if (bagState) {
-    const bagKey = phase === 0 ? 'p0FamBag' : 'advFamBag';
-    if (!bagState[bagKey] || bagState[bagKey].length === 0) {
-      bagState[bagKey] = shuffle([...familyHyps]);
-      if (bagState.lastHyp && bagState[bagKey][0] === bagState.lastHyp && bagState[bagKey].length > 1) {
-        const swapIdx = 1 + Math.floor(Math.random() * (bagState[bagKey].length - 1));
-        [bagState[bagKey][0], bagState[bagKey][swapIdx]] = [bagState[bagKey][swapIdx], bagState[bagKey][0]];
-      }
-    }
-    chosenHyp = bagState[bagKey].shift();
-    bagState.lastHyp = chosenHyp;
+// 以三邊的平方記錄長度，避免根式經浮點運算後喪失精確值。
+function integerSides([a, b, c]) {
+  const [opp, adj] = coin() ? [a,b] : [b,a];
+  return { opp: opp ** 2, adj: adj ** 2, hyp: c ** 2 };
+}
+
+function radicalLeg([leg, hyp], known) {
+  const other = hyp ** 2 - leg ** 2;
+  return known === 'sin'
+    ? { opp: leg ** 2, adj: other, hyp: hyp ** 2 }
+    : { opp: other, adj: leg ** 2, hyp: hyp ** 2 };
+}
+
+function radicalHyp(usedRatios) {
+  // 兩股互換仍是同一組三邊。若 tan 會與其他題已知的分數相同，就改用倒數。
+  const [a,b] = shuffle(hypPairs)[0];
+  const reverse = usedRatios.some(([n,d]) => n*b === d*a) || coin();
+  const [opp, adj] = reverse ? [b,a] : [a,b];
+  return { opp: opp ** 2, adj: adj ** 2, hyp: a ** 2 + b ** 2 };
+}
+
+function edgeChoices(a, b, answer, add) {
+  const used = new Set([String(a), String(b), answer]);
+  // 先保留加減用反、直接相加減的誘答，再從相近的整數或根式補足。
+  const opposite = add ? Math.abs(a*a - b*b) : a*a + b*b;
+  const candidates = [String(add ? a+b : b-a)];
+  if (answer.startsWith('√')) {
+    const simpleRoots = [2,3,5,6,7,10,11,13,14,15,17,19,21,22,23];
+    if (simpleRoots.includes(opposite) || Number.isInteger(Math.sqrt(opposite))) candidates.push(root(opposite));
+    const radicand = Number(answer.slice(1));
+    const near = simpleRoots.filter(n=>n!==radicand)
+      .sort((x,y)=>Math.abs(x-radicand)-Math.abs(y-radicand)).slice(0,5);
+    candidates.push(...shuffle(near).map(root));
   } else {
-    chosenHyp = familyHyps[Math.floor(Math.random() * familyHyps.length)];
+    candidates.push(...shuffle([-1,1,-2,2,-3,3,-4,4].map(n=>n+Number(answer)).filter(n=>n>0).map(String)));
   }
+  const choices = [answer];
+  for (const candidate of candidates) {
+    if (used.has(candidate)) continue;
+    used.add(candidate);
+    choices.push(candidate);
+    if (choices.length === 5) break;
+  }
+  return shuffle(choices);
+}
 
-  const famTriples = triplePool.filter(item => item.hyp === chosenHyp);
-  const t = famTriples[Math.floor(Math.random() * famTriples.length)];
+// 四張卡是兩個比值各自「正確／常見誤解」的交叉組合，不能只看一欄作答。
+function pairChoices(q) {
+  const alternatives = q.targets.map(t => {
+    const { numRole, denRole, func, num, den } = t;
+    if (func === 'tan') return { value: fraction(den, num), hint: '正切要用對邊除以鄰邊，留意先後順序。' };
+    if (q.given.func !== 'tan' && (!num.startsWith('√') || coin())) {
+      return { value: fraction(String(Number(den) - Number(q.given.num)), den),
+        hint: '求另一股要用平方差開根號，不能直接減邊長。' };
+    }
+    return { value: fraction(String(q.squares[numRole]), String(q.squares[denRole])),
+      hint: func + ' θ 是邊長比，求出平方後還要開根號。' };
+  });
+  return shuffle([0,1,2,3].map(mask => {
+    const values = q.targets.map((t,i) => mask & (1 << i) ? alternatives[i].value : t.val);
+    const hint = mask === 3 ? '兩個比值都要檢查，先找出第三邊。'
+      : mask ? alternatives[mask-1].hint : '';
+    return { values, hint, correct: mask === 0 };
+  }));
+}
 
-  // 已知函數同樣避免連續兩題重複
-  const availFuncs = bagState?.lastGivenFunc
-    ? funcs.filter(f => f !== bagState.lastGivenFunc)
-    : funcs;
-  const funcPool = availFuncs.length > 0 ? availFuncs : funcs;
-  // 末兩題若第一題未抽到 tan，保留最後一題練習求斜邊。
-  const givenFunc = phase === 2 && bagState?.needsTan
-    ? 'tan' : funcPool[Math.floor(Math.random() * funcPool.length)];
-  if (phase === 2 && bagState) bagState.needsTan = givenFunc !== 'tan';
-  if (bagState) bagState.lastGivenFunc = givenFunc;
+function question(phase, squares, func, rotation = 0, mirror = false) {
+  const lengths = { opp:root(squares.opp), adj:root(squares.adj), hyp:root(squares.hyp) };
+  const ratio = name => {
+    const r = triangleRatio(name, lengths);
+    return { ...r, val: fraction(r.num, r.den) };
+  };
+  const given = ratio(func);
+  const targets = functions.filter(f=>f!==func).map(ratio);
+  const missing = Object.keys(roleNames).find(r=>r!==given.numRole && r!==given.denRole);
+  const add = missing === 'hyp';
+  const squared = r => lengths[r].startsWith('√') ? squares[r] : lengths[r] + '²';
+  const expression = add ? squared('opp') + ' + ' + squared('adj')
+    : squared('hyp') + ' − ' + squared(given.numRole);
+  const q = { phase, squares, lengths, given, targets, missing, expression, rotation, mirror };
+  if (phase === 2) q.pairs = pairChoices(q);
+  else q.options = edgeChoices(Number(given.num), Number(given.den), lengths[missing], add);
+  return q;
+}
 
-  const rem = ['sin', 'cos', 'tan'].filter(f => f !== givenFunc);
-  const targetFunc = rem[0];
-  const key = `${t.opp}_${t.adj}_${t.hyp}_${givenFunc}`;
-
-  const given = triangleRatio(givenFunc, t);
-  const givenVal = given.val;
-  const targetSpecs = rem.map(func => triangleRatio(func, t));
-  const ansVal = targetSpecs[0].val;
-  const [ansNum, ansDen] = [targetSpecs[0].num, targetSpecs[0].den];
-
-  const scale = 370 / t.hyp;
-  const w = t.adj * scale;
-  const h = t.opp * scale;
-  const flip = phase < 2 ? 1 : (Math.random() > 0.5 ? 1 : -1);
-  const { P1, P2, P3 } = centerTriangleBoundingBox(
-    { x: 0, y: 0 },
-    { x: w * flip, y: 0 },
-    { x: w * flip, y: -h }
-  );
-  const centroid = { x: (P1.x + P2.x + P3.x) / 3, y: (P1.y + P2.y + P3.y) / 3 };
-  const missingRole = ['opp', 'adj', 'hyp'].find(role => role !== given.numRole && role !== given.denRole);
-  const knownTokens = [
-    { key: 'num', val: given.num, targetRole: given.numRole, label: '分子' },
-    { key: 'den', val: given.den, targetRole: given.denRole, label: '分母' }
+export function buildLevel6Deck() {
+  const [first, second, third, last] = [triples[0], ...shuffle(triples.slice(1))];
+  const [a,b,c,d] = shuffle(legPairs);
+  const [p1,p2] = shuffledFuncs();
+  const [p4,p5] = shuffledFuncs();
+  const [p7,p8] = shuffledFuncs();
+  const [r5,r6] = shuffle([90,270]);
+  return [
+    question(0, integerSides(first), p1),
+    question(0, integerSides(second), p2),
+    question(0, integerSides(third), 'tan', 0, true),
+    question(1, radicalLeg(a,p4), p4, 0, coin()),
+    question(1, radicalLeg(b,p5), p5, r5),
+    question(1, radicalHyp([a,b,c]), 'tan', r6, coin()),
+    question(2, integerSides(last), p7),
+    question(2, radicalLeg(c,p8), p8),
+    question(2, radicalLeg(d,coin() ? 'sin' : 'cos'), 'tan')
   ];
-
-  const pythHint = missingRole === 'hyp'
-    ? `√(${t.opp}²+${t.adj}²)`
-    : missingRole === 'opp'
-    ? `√(${t.hyp}²-${t.adj}²)`
-    : `√(${t.hyp}²-${t.opp}²)`;
-
-  const v21 = { x: P1.x - P2.x, y: P1.y - P2.y };
-  const l21 = Math.hypot(v21.x, v21.y) || 1;
-  const u21 = { x: v21.x / l21, y: v21.y / l21 };
-  const v23 = { x: P3.x - P2.x, y: P3.y - P2.y };
-  const l23 = Math.hypot(v23.x, v23.y) || 1;
-  const u23 = { x: v23.x / l23, y: v23.y / l23 };
-  const sqSize = 22;
-  const pC1 = { x: P2.x + u21.x * sqSize, y: P2.y + u21.y * sqSize };
-  const pC2 = { x: pC1.x + u23.x * sqSize, y: pC1.y + u23.y * sqSize };
-  const pC3 = { x: P2.x + u23.x * sqSize, y: P2.y + u23.y * sqSize };
-  const rightAngleSquare = `${P2.x},${P2.y} ${pC1.x},${pC1.y} ${pC2.x},${pC2.y} ${pC3.x},${pC3.y}`;
-
-  const arcRad = Math.max(32, Math.min(50, Math.min(w, h) * 0.42));
-  const v13 = { x: P3.x - P1.x, y: P3.y - P1.y };
-  const l13 = Math.hypot(v13.x, v13.y) || 1;
-  const u13 = { x: v13.x / l13, y: v13.y / l13 };
-  const v12 = { x: P2.x - P1.x, y: P2.y - P1.y };
-  const l12 = Math.hypot(v12.x, v12.y) || 1;
-  const u12 = { x: v12.x / l12, y: v12.y / l12 };
-  const arcP1 = { x: P1.x + u12.x * arcRad, y: P1.y + u12.y * arcRad };
-  const arcP2 = { x: P1.x + u13.x * arcRad, y: P1.y + u13.y * arcRad };
-  const cross = u12.x * u13.y - u12.y * u13.x;
-  const sweep = cross > 0 ? 1 : 0;
-  const arcPath = `M ${P1.x} ${P1.y} L ${arcP1.x} ${arcP1.y} A ${arcRad} ${arcRad} 0 0 ${sweep} ${arcP2.x} ${arcP2.y} Z`;
-  const bis = { x: u12.x + u13.x, y: u12.y + u13.y };
-  const bisLen = Math.hypot(bis.x, bis.y) || 1;
-  const thetaPt = { x: P1.x + (bis.x / bisLen) * (arcRad + 22), y: P1.y + (bis.y / bisLen) * (arcRad + 22) };
-
-  const edges = [
-    { role: 'hyp', p1: P1, p2: P3, val: t.hyp, pt: computeOutwardMidPt(P1, P3, centroid, 24) },
-    { role: 'opp', p1: P2, p2: P3, val: t.opp, pt: computeOutwardMidPt(P2, P3, centroid, 24) },
-    { role: 'adj', p1: P1, p2: P2, val: t.adj, pt: computeOutwardMidPt(P1, P2, centroid, 24) }
-  ].map(e => ({ ...e, isMissing: e.role === missingRole }));
-
-  const missingEdgeVal = t[missingRole];
-  const baseNums = new Set([t.opp, t.adj, t.hyp]);
-  const extraCandidates = shuffle([
-    missingEdgeVal - 1,
-    missingEdgeVal + 1,
-    missingEdgeVal - 2,
-    missingEdgeVal + 2,
-    t.hyp - 1,
-    t.opp + t.adj
-  ].filter(n => n > 0 && !baseNums.has(n)));
-  extraCandidates.slice(0, 2).forEach(n => baseNums.add(n));
-  const numOptions = Array.from(baseNums).sort((a, b) => a - b);
-
-  const roleZh = { opp: '對', adj: '鄰', hyp: '斜' };
-  const tip = targetSpecs
-    .map(sp => formatRatioChain(sp.func, `${roleZh[sp.numRole]}/${roleZh[sp.denRole]}`, sp.num, sp.den))
-    .join('｜');
-  return { key, phase, givenFunc, givenVal, targetFunc, targetSpecs, ansVal, ansNum, ansDen, numOptions, pts: { P1, P2, P3 }, rightAngleSquare, arcPath, thetaPt, edges, knownTokens, missingRole, pythHint, flip, tip };
-};
-
-export { generateLevel6TripleQuestion };
+}

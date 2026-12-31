@@ -8,13 +8,17 @@ import { TriangleAngleArc, TriangleBlueprintBg } from '../../components/Triangle
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
-import { createSidePair, generateLevel3Question } from './Level03Questions.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
+import { buildLevel3Deck, level3Thresholds as starsThreshold } from './Level03Questions.js';
 
-// ==================== 第 3 關組件：未知邊獵人（比例狙擊｜餘命進度制） ====================
+const taskNames = [
+  '辨認邊長', '等比例放大', '反推邊長',
+  '直接求邊', '補求第三邊', '從第三邊反推',
+  '旋轉比例', '兩邊差', '兩邊和'
+];
+
 const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
   const { isRelaxMode } = React.useContext(GameModeContext);
-  const starsThreshold = [2, 5, 9];
   const maxLives = 3;
   const healTarget = 3;
   const {
@@ -32,48 +36,32 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const { showGuide, guideMode, openGuide, dismissGuide } = useLevelGuide(currentStars, hasSeenGuide, onMarkGuideSeen);
 
   const containerRef = useRef(null);
-  const unknownCircleRef = useRef(null);
-  const sidePairRef = useRef(null);
-  const prevKeyRef = useRef('');
+  const deck = useRef([]);
   const questionMissedRef = useRef(false);
-  const confirmTimerRef = useRef(null);
   const pendingNextRef = useRef(null);
   const justSolvedAtRef = useRef(0);
   const handleConfirmSkip = () => {
     if (!pendingNextRef.current) return;
     if (Date.now() - justSolvedAtRef.current < 260) return;
-    clearTimeout(confirmTimerRef.current);
     const fn = pendingNextRef.current;
     pendingNextRef.current = null;
     audio.sfxClick();
     fn();
   };
-  useEffect(() => () => clearTimeout(confirmTimerRef.current), []);
-
 
   const nextQuestion = (curProg) => {
-    const phase = curProg >= starsThreshold[1] ? 2 : curProg >= starsThreshold[0] ? 1 : 0;
-    const q = generateLevel3Question(phase, prevKeyRef.current, curProg, sidePairRef.current);
-    prevKeyRef.current = q.questionKey;
     questionMissedRef.current = false;
-    setQuestion(q);
+    setQuestion(deck.current[curProg]);
     setSolvedVal(null);
     setWrongBtnKey(null);
     setWrongHintActive(false);
     setConceptTip(null);
   };
 
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || solvedVal));
-
   const startGame = () => {
-    clearTimeout(confirmTimerRef.current);
     pendingNextRef.current = null;
-    prevKeyRef.current = '';
-    sidePairRef.current = createSidePair();
-    questionMissedRef.current = false;
+    deck.current = buildLevel3Deck();
     setFeedbackAnim('');
-    setSolvedVal(null);
-    setWrongBtnKey(null); setWrongHintActive(false); setConceptTip(null);
     const initProg = startSession();
     nextQuestion(initProg);
     audio.init();
@@ -86,7 +74,9 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
   const lv3CoachSteps = useMemo(() => ([
     {
       tap: false,
-      desc: '依題目中的三角比與已知邊，推算紅色 ? 邊長',
+      desc: question?.condition
+        ? '看清楚問號在哪一邊。用兩邊的和或差，算出三角形放大了幾倍。'
+        : '先找標出的銳角，再用三角比和已知邊長，求紅色虛線的長度。',
       targets: [
         { target: 'lv3-clue', anchorX: 0.5, anchorY: 0.5, pad: 8, shape: 'ellipse' },
         { target: 'lv3-unknown', anchorX: 0.5, anchorY: 0.5, minW: 78, minH: 78, shape: 'circle' }
@@ -101,7 +91,7 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       tap: false,
       desc: '點選下方的邊長數值，填入紅色「?」。'
     }
-  ]), []);
+  ]), [question?.condition]);
 
   const handleSelectOption = (opt) => {
     if (gameState !== 'playing' || !question || solvedVal || wrongBtnKey || (!isRelaxMode && lives <= 0)) return;
@@ -114,13 +104,9 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       setFeedbackAnim('animate-correct');
       const { completed, nextProgress } = recordCorrect({ wasMissed: questionMissedRef.current, delayEndMs: null });
       setConceptTip({
-        node: progress === 5 ? <span>{question.work}，所以{question.targetName}為 {opt}。</span> : (
-          <span className="inline-flex items-center gap-1.5 font-serif font-black">
-            <span>{question.targetFunc}({question.angleName}) =</span>
-            <FracText value={`${question.clueNum}/${question.clueDen}`} size="sm" barClass="bg-emerald-900" />
-            <span>➔ ? = {opt}</span>
-          </span>
-        ),
+        node: question.work.split('，').map((part, i, parts) => (
+          <span key={i} className="inline-block">{part}{i < parts.length - 1 && '，'}</span>
+        )),
         tone: 'success',
         canSkip: true,
         skipLabel: completed ? '輕點查看結算 ▸' : '輕點繼續 ▸',
@@ -158,7 +144,7 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
             <div className="w-20 h-20 mx-auto rounded-3xl bg-indigo-100 border-4 border-indigo-500 flex items-center justify-center text-4xl shadow-inner animate-bounce">🔍</div>
             <h2 className="text-2xl font-black text-indigo-950 tracking-wide">未知邊獵人</h2>
             <p className="text-xs text-slate-500 font-bold leading-relaxed max-w-xs mx-auto">
-              結合圖上的已知邊長與三角比線索，從容推算並選出紅色 <span className="text-rose-600 font-black">?</span> 未知邊長！
+              利用三角比和邊長線索，選出紅色 <span className="text-rose-600 font-black">?</span> 未知邊長！
             </p>
           </div>
           <CompactStarPills starsThreshold={starsThreshold} livesMode maxLives={maxLives} />
@@ -183,25 +169,33 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           />
 
           <div data-lesson="task" className={`flex-1 min-h-0 bg-white rounded-3xl border-3 border-indigo-950 shadow-xl flex flex-col overflow-hidden transition-all duration-150 ${solvedVal ? 'ring-4 ring-emerald-400/75' : ''}`}>
-            <StagePhaseStrip phase={progress >= starsThreshold[1] ? 2 : progress >= starsThreshold[0] ? 1 : 0} labels={['3-4-5 比例狙擊 • 固定底角', '多組畢氏對 • 雙角比例切換', progress === 5 ? '同圖換邊 • 用畢氏定理補第三邊' : '全向旋轉 • 綜合未知邊狙擊']} />
-            <div data-coach="lv3-clue" className="bg-gradient-to-r from-indigo-600 to-blue-700 py-2 px-3.5 flex items-center justify-between gap-2 text-white border-b-2 border-indigo-800 shrink-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-black bg-white/15 px-2 py-0.5 rounded-lg">線索</span>
-                <span className="inline-flex items-center gap-1.5 text-lg sm:text-xl font-serif font-black tracking-wide">
-                  <span>{question.targetFunc}({question.angleName}) =</span>
-                  <FracText value={`${question.clueNum}/${question.clueDen}`} size="sm" />
-                </span>
+            <StagePhaseStrip phase={question.phase} labels={['基礎比例', '未知邊探索', '比例解碼'].map(
+              name => name + ' • ' + taskNames[question.step]
+            )} />
+            <div data-coach="lv3-clue" className="bg-gradient-to-r from-indigo-600 to-blue-700 py-2 px-3.5 text-white border-b-2 border-indigo-800 shrink-0">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-black bg-white/15 px-2 py-0.5 rounded-lg">線索</span>
+                  <span className="inline-flex items-center gap-1.5 text-lg sm:text-xl font-serif font-black tracking-wide">
+                    <span>{question.targetFunc}({question.angleName}) =</span>
+                    <FracText value={`${question.clueNum}/${question.clueDen}`} />
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm sm:text-base font-black text-amber-200 tracking-wide">求 ? 邊</span>
+                  <span className="w-6 h-6 inline-flex items-center justify-center shrink-0">
+                    <SuccessBadge show={Boolean(solvedVal)} />
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm sm:text-base font-black text-amber-200 tracking-wide">求 ? 邊</span>
-                <span className="w-6 h-6 inline-flex items-center justify-center shrink-0">
-                  <SuccessBadge show={Boolean(solvedVal)} />
-                </span>
-              </div>
+              {question.condition && (
+                <div data-side-condition className="mt-1 rounded-lg bg-indigo-950/35 text-center font-bold text-amber-100 text-base tracking-wide">
+                  {question.condition}
+                </div>
+              )}
             </div>
 
             <div data-board="main" onClick={handleConfirmSkip} className="relative w-full flex-1 min-h-0 bg-white flex items-center justify-center overflow-hidden">
-              <HintBanner tip={conceptTip} />
               <svg viewBox="0 0 500 500" className="w-full h-full object-contain drop-shadow-md">
                 <TriangleBlueprintBg id="triGridLv3" />
                 <polygon points={`${question.pts.P1.x},${question.pts.P1.y} ${question.pts.P2.x},${question.pts.P2.y} ${question.pts.P3.x},${question.pts.P3.y}`} fill="#f8fafc" stroke="none" />
@@ -210,10 +204,12 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
                 {question.edges.map((edge, idx) => {
                   const isTarget = edge.role === 'target';
-                  const isKnown = edge.role === 'known';
+                  const isGiven = edge.role === 'known';
+                  const isRelated = edge.role === 'related';
+                  const showValue = isTarget || isGiven || (isRelated && solvedVal);
                   const strokeCol = isTarget
                     ? (solvedVal ? '#10b981' : '#e11d48')
-                    : isKnown
+                    : isGiven || isRelated
                     ? '#1e3a8a'
                     : '#64748b';
                   const circleFill = isTarget ? (solvedVal ? '#ecfdf5' : '#fff1f2') : '#eff6ff';
@@ -224,58 +220,45 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                         x1={edge.p1.x} y1={edge.p1.y} x2={edge.p2.x} y2={edge.p2.y}
                         className={isTarget && !solvedVal ? "unknown-edge" : undefined}
                         stroke={strokeCol}
-                        strokeWidth={isTarget ? (solvedVal ? '14' : '12') : isKnown ? '12' : '10'}
+                        strokeWidth={isTarget ? (solvedVal ? '14' : '12') : (isGiven || isRelated) ? '12' : '10'}
                         strokeLinecap="round"
                         strokeDasharray={isTarget && !solvedVal ? '9 7' : 'none'}
                       />
-                      {(isTarget || isKnown) && (() => {
-                        const isTargetActive = isTarget && !solvedVal;
-                        const cFill = isTargetActive ? '#fef3c7' : circleFill;
-                        const cStroke = isTargetActive ? '#d97706' : strokeCol;
-                        const cText = isTargetActive ? '#b45309' : textCol;
-                        return (
-                        <g
-                          ref={isTarget ? unknownCircleRef : undefined}
-                          data-coach={isTarget ? 'lv3-unknown' : undefined}
-                          className={isTargetActive ? 'animate-light-breath' : ''}
-                        >
+                      {showValue && (
+                        <g data-coach={isTarget ? 'lv3-unknown' : undefined}
+                          className={isTarget && !solvedVal ? 'animate-light-breath' : ''}>
                           <circle
-                            cx={edge.midPt.x}
-                            cy={edge.midPt.y}
-                            r="23"
-                            fill={cFill}
-                            stroke={cStroke}
-                            strokeWidth="3.5"
-                            strokeDasharray={isTargetActive ? '5 4' : 'none'}
+                            cx={edge.midPt.x} cy={edge.midPt.y} r="23"
+                            fill={isTarget && !solvedVal ? '#fef3c7' : circleFill}
+                            stroke={isTarget && !solvedVal ? '#d97706' : strokeCol}
+                            strokeWidth="3.5" strokeDasharray={isTarget && !solvedVal ? '5 4' : 'none'}
                           />
-                          <text x={edge.midPt.x} y={edge.midPt.y + 1} fill={cText} fontSize="21" fontWeight="900" textAnchor="middle" dominantBaseline="middle" className="font-serif pointer-events-none">
+                          <text x={edge.midPt.x} y={edge.midPt.y + 1} fill={isTarget && !solvedVal ? '#b45309' : textCol}
+                            fontSize="23" fontWeight="900" textAnchor="middle" dominantBaseline="middle" className="font-serif pointer-events-none">
                             {isTarget ? (solvedVal || '?') : edge.val}
                           </text>
-                          {(solvedVal || wrongHintActive) && (() => {
-                            const roleMap = { hyp: '斜邊', opp: '對邊', adj: '鄰邊' };
-                            const pillY = Math.min(474, edge.midPt.y + 32);
-                            return (
-                              <g transform={`translate(${edge.midPt.x}, ${pillY})`} className="pointer-events-none">
-                                <rect x="-26" y="-11" width="52" height="22" rx="11" fill={isTarget ? (solvedVal ? '#059669' : '#e11d48') : '#1e3a8a'} stroke="#ffffff" strokeWidth="2" />
-                                <text x="0" y="1" fill="#ffffff" fontSize="12" fontWeight="900" textAnchor="middle" dominantBaseline="middle">{roleMap[edge.id]}</text>
-                              </g>
-                            );
-                          })()}
                         </g>
-                        );
-                      })()}
+                      )}
+                      {edge.role !== 'blank' && (solvedVal || wrongHintActive) && (
+                        <g transform={`translate(${edge.pill.x}, ${edge.pill.y})`} className="pointer-events-none">
+                          <rect x="-26" y="-12" width="52" height="24" rx="12" fill={strokeCol} />
+                          <text y="1" fill="#ffffff" fontSize="16" fontWeight="900" textAnchor="middle" dominantBaseline="middle">{edge.name}</text>
+                        </g>
+                      )}
                     </g>
                   );
                 })}
 
-                {question.labels.map((lbl, idx) => (
-                  <text key={idx} x={lbl.x} y={lbl.y} fill={lbl.color} fontSize="30" fontWeight="900" textAnchor="middle" dominantBaseline="middle" className="font-serif drop-shadow pointer-events-none">
-                    {lbl.text}
-                  </text>
-                ))}
+                <text x={question.angleLabel.x} y={question.angleLabel.y} fill="#92400e" fontSize="30" fontWeight="900"
+                  textAnchor="middle" dominantBaseline="central" className="font-serif pointer-events-none">
+                  {question.angleName}
+                </text>
               </svg>
             </div>
 
+            <div className="lv3-feedback" onClick={handleConfirmSkip}>
+              <HintBanner tip={conceptTip} />
+            </div>
             <div data-coach="lv3-btn" className="bg-slate-900 border-t-2 border-slate-800 p-2 h-[74px] shrink-0">
               <div className="h-full grid grid-cols-4 gap-2">
                 {question.sideOptions.map((opt, idx) => (
@@ -283,7 +266,7 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
                     key={idx}
                     type="button"
                     onClick={() => { audio.init(); handleSelectOption(opt); }}
-                    className={`h-full bg-gradient-to-b from-amber-300 to-amber-500 border-b-[3px] border-amber-700 text-amber-950 font-black text-xl rounded-xl shadow active:scale-95 transition-all flex items-center justify-center font-serif tracking-wider select-none cursor-pointer hover:brightness-105 ${solvedVal === opt ? 'ring-4 ring-emerald-300' : ''} ${wrongBtnKey === opt ? 'btn-wrong-flash' : ''}`}
+                    className={`h-full bg-gradient-to-b from-amber-300 to-amber-500 border-b-[3px] border-amber-700 text-amber-950 font-black text-xl rounded-xl shadow active:scale-95 transition-transform flex items-center justify-center font-serif tracking-wider select-none cursor-pointer hover:brightness-105 ${solvedVal === opt ? 'ring-4 ring-emerald-300' : ''} ${wrongBtnKey === opt ? 'btn-wrong-flash' : ''}`}
                   >
                     {opt}
                   </button>
@@ -294,7 +277,7 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
           <CoachOverlay
             containerRef={containerRef}
             active={guideMode === 'manual' || (gameState === 'playing' && showGuide && !solvedVal)}
-        mode={guideMode || 'spotlight'}
+            mode={guideMode || 'spotlight'}
             steps={lv3CoachSteps}
             onDismiss={dismissGuide}
           />
@@ -303,7 +286,6 @@ const Level03 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={3} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

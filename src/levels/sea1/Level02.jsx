@@ -7,7 +7,7 @@ import { TriangleAngleArc, TriangleBlueprintBg, TriangleJointDots } from '../../
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
 import { generateLevel2Question } from './Level02Questions.js';
 
 // ==================== 第 2 關組件：比值之密碼（餘命進度制） ====================
@@ -62,8 +62,6 @@ const Level02 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setWrongHintActive(false);
     setConceptTip(null);
   };
-
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || solvedFunc));
 
   const startGame = () => {
     clearTimeout(confirmTimerRef.current);
@@ -275,7 +273,6 @@ const Level02 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={2} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

@@ -8,7 +8,7 @@ import { FracText } from '../../components/MathText.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
 import { buildFullRunQueue, LV11_DEF_SLOTS, LV11_QUAD_GRID, LV11_QUAD_INFO, buildLv11AngleTip, buildLv11SignTip } from './Level11Questions.js';
 
 const Level11 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
@@ -103,8 +103,6 @@ const Level11 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setSolvedStamp(null);
     pendingNextRef.current = null;
   };
-
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isTransitioning || solvedStamp));
 
   const startGame = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -1060,7 +1058,6 @@ const Level11 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={11} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

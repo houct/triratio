@@ -6,11 +6,12 @@ import { HintBanner, StagePhaseStrip, SuccessBadge } from '../../components/Feed
 import { FractionOrderButtons } from '../../components/FractionOrderButtons.jsx';
 import { CompactStarPills, GameHUD } from '../../components/GameHUD.jsx';
 import { LevelResultScreen } from '../../components/LevelResultScreen.jsx';
+import { SvgSqrtLabel } from '../../components/SvgSqrtLabel.jsx';
 import { SqrtText, formatRatioChain } from '../../components/MathText.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
 import { assignmentFor, generateLevel10Question } from './Level10Questions.js';
 
 // ==================== 第 10 關組件：星象羅盤師（Lv.7 轉角 ＋ Lv.10 貼邊填定義） ====================
@@ -172,8 +173,6 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
     pendingNextRef.current = null;
     setConceptTip(null);
   };
-
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || isAutoRotating || isLockedSuccess));
 
   const startGame = (order = pickOrder) => {
     setPickOrder(order);
@@ -406,29 +405,10 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
   const currentRad = (currentAngle * Math.PI) / 180;
   const ptTerminal = { x: origin.x + R * Math.cos(currentRad), y: origin.y - R * Math.sin(currentRad) };
 
-  const renderSvgValLabel = (prefix, rawVal, fgColor) => {
-    const val = String(rawVal);
-    if (!val.includes('√')) {
-      return (
-        <text x="0" y="1" fill={fgColor} fontSize="18.5" fontWeight="900" textAnchor="middle" dominantBaseline="middle">
-          {prefix}{val}
-        </text>
-      );
-    }
-    const idx = val.indexOf('√');
-    const before = val.slice(0, idx);
-    const rad = val.slice(idx + 1);
-    const fullPrefix = `${prefix}${before}`;
-    const prefixX = fullPrefix.length >= 3 ? -20 : -16;
-    const tickX = fullPrefix.length >= 3 ? 0 : -1;
-    return (
-      <g>
-        <text x={prefixX} y="1" fill={fgColor} fontSize="17.5" fontWeight="900" textAnchor="middle" dominantBaseline="middle">{fullPrefix}</text>
-        <path d={`M ${tickX} 1.5 L ${tickX + 2.4} 0 L ${tickX + 5} 7.5 L ${tickX + 9.8} -8 L ${tickX + 24} -8`} fill="none" stroke={fgColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        <text x={tickX + 17} y="2" fill={fgColor} fontSize="17.5" fontWeight="900" textAnchor="middle" dominantBaseline="middle">{rad}</text>
-      </g>
-    );
-  };
+  const renderSvgValLabel = (symbol, value, fill) => (
+    <SvgSqrtLabel x={0} y={1} anchor="middle" baseline="middle" fill={fill} stroke="none"
+      fontSize={17} text={symbol+' = '+value} />
+  );
 
   return (
     <div ref={containerRef} className="w-full h-full flex-1 flex flex-col justify-between pt-0.5 pb-1 relative animate-jelly min-h-0">
@@ -693,7 +673,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                             strokeDasharray={stage === 'assign' && !rVal ? '5 3' : undefined}
                             className={isActive ? 'animate-light-breath' : ''}
                           />
-                          {rVal ? renderSvgValLabel('r=', rVal, fg) : (
+                          {rVal ? renderSvgValLabel('r', rVal, fg) : (
                             <text x="0" y="1" fill="#b45309" fontSize="18.5" fontWeight="900" textAnchor="middle" dominantBaseline="middle">r = ?</text>
                           )}
                         </g>
@@ -723,7 +703,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                             strokeDasharray={stage === 'assign' && !xVal ? '5 3' : undefined}
                             className={isActive ? 'animate-light-breath' : ''}
                           />
-                          {xVal ? renderSvgValLabel('x=', xVal, fg) : (
+                          {xVal ? renderSvgValLabel('x', xVal, fg) : (
                             <text x="0" y="1" fill="#1d4ed8" fontSize="18.5" fontWeight="900" textAnchor="middle" dominantBaseline="middle">x = ?</text>
                           )}
                         </g>
@@ -753,7 +733,7 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
                             strokeDasharray={stage === 'assign' && !yVal ? '5 3' : undefined}
                             className={isActive ? 'animate-light-breath' : ''}
                           />
-                          {yVal ? renderSvgValLabel('y=', yVal, fg) : (
+                          {yVal ? renderSvgValLabel('y', yVal, fg) : (
                             <text x="0" y="1" fill="#b91c1c" fontSize="18.5" fontWeight="900" textAnchor="middle" dominantBaseline="middle">y = ?</text>
                           )}
                         </g>
@@ -821,7 +801,6 @@ const Level10 = ({ currentStars, onUpdateStars, onCompleteLevel, onBackToMap, ha
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={10} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

@@ -4,6 +4,11 @@ import { pathToFileURL } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { checkAudio } from './audio.mjs';
+import { matchRelation } from './relations.mjs';
+import { solve6, value6 } from './level06.mjs';
+import { region7 } from './level07.mjs';
+import { playLevel8 } from './level08.mjs';
+import { playLevel9 } from './level09.mjs';
 import { webFiles } from './preview.mjs';
 
 const web = process.argv.includes('--web');
@@ -93,10 +98,402 @@ async function checkAllLevels() {
       await openDebug();
       await page.getByRole('button', { name: 'Lv.' + level, exact: true }).dispatchEvent('click');
       await checkLevel(page, level, phase);
+      assert.doesNotMatch(await page.locator('#root').textContent(), /√/, '有未排版的根號 Lv.'+level+' P'+phase);
     }
     console.log('Lv.1–18 P' + phase + ' 通過');
   }
   await page.close();
+}
+
+// 從畫面上的線段比例和題目數字求解，驗證實際圖形、選項及計分能一起走完九題。
+async function checkUnknownSides(page) {
+  const board = page.locator('[data-board="main"]');
+  const heading = page.locator('[data-lesson] > div').first();
+  const choices = page.locator('[data-coach="lv3-btn"] button');
+  for (let n = 1; n <= 9; n++) {
+    if (n === 4) await page.setViewportSize({width:320,height:568});
+    if (n === 6) await page.setViewportSize({width:1024,height:768});
+    if (n === 7) await page.setViewportSize({width:568,height:320});
+    if (n === 9) await page.setViewportSize({width:768,height:1024});
+    await board.locator('line.unknown-edge').waitFor({state:'attached'});
+    const title = await heading.innerText();
+    const condition = await page.locator('[data-side-condition]').allTextContents();
+    if (n <= 7) assert.equal(condition.length,0);
+    else assert.match(condition[0],n === 8 ? /−/ : /\+/);
+    const answer = await board.evaluate((el,clue) => {
+      const target = el.querySelector('line.unknown-edge').getTotalLength();
+      const other = el.querySelector('line[stroke="#1e3a8a"]');
+      const length = other.getTotalLength();
+      const given = clue ? Number(clue.split('＝')[1]) : Number(other.parentElement.querySelector('text').textContent);
+      const reference = !clue ? length : clue.includes('−') ? Math.abs(target-length) : target+length;
+      return String(Math.round(given * target / reference));
+    },condition[0]);
+    assert.equal(await choices.count(),4);
+    await choices.filter({hasText:new RegExp('^'+answer+'$')}).tap();
+    const feedback = page.locator('[data-hint="success"]');
+    await feedback.waitFor();
+    await page.getByLabel('已獲 ' + Math.floor(n / 3) + ' 顆星').waitFor();
+    assert.equal(await heading.innerText(),title,'第 '+n+' 題提前切換標題');
+    await page.waitForTimeout(300); // 答對後 260 ms 內忽略連點。
+    const tip = await feedback.boundingBox();
+    const clue = await page.locator('[data-coach="lv3-clue"]').boundingBox();
+    const button = await choices.first().boundingBox();
+    assert.ok(tip.y >= clue.y + clue.height && tip.y + tip.height <= button.y,
+      '第 '+n+' 題的解題提示與線索或選項重疊');
+    await board.tap();
+    await feedback.waitFor({state:'detached'});
+  }
+  await page.getByLabel('本次作答紀錄').getByText('本次完成 9 題').waitFor();
+  await page.setViewportSize({width:568,height:320});
+  console.log('第 03 關九題觸控、兩邊和差、星等門檻與結算通過');
+}
+
+// 從可操作的滾輪和聖印讀題，兩個版本分別選不同分支，追蹤每次實際開鎖的組合。
+async function checkTempleWheels(page) {
+  const board = page.locator('[data-board="main"]');
+  const wheels = page.locator('[data-drum]');
+  const seal = page.locator('[data-coach="lv4-unlock"]');
+  const heading = page.locator('[data-lesson] > div').first();
+  const feedback = page.locator('[data-hint="success"]');
+  const values = { '1/2':0.5, '√2/2':Math.SQRT1_2, '√3/2':Math.sqrt(3)/2, '√3/3':1/Math.sqrt(3), '1':1, '√3':Math.sqrt(3) };
+  const answers = [];
+  const free = [2,3,5];
+  for (let n=1; n<=9; n++) {
+    if (n===1) await page.setViewportSize({width:320,height:568});
+    if (n===4) await page.setViewportSize({width:768,height:1024});
+    if (n===6) await page.setViewportSize({width:568,height:320});
+    if (n===9) await page.setViewportSize({width:1024,height:768});
+    const title = await heading.innerText();
+    assert.ok(title.startsWith(['邊長實景','輪廓心算','盲鎖熟記'][Math.floor((n-1)/3)]));
+    assert.equal(await board.locator('[data-coach="lv4-tri"]').count(), n<=6 ? 1 : 0);
+    assert.equal(await board.locator('circle').count(), n<=3 ? 3 : 0);
+    const value = (await seal.getAttribute('aria-label')).split('目標值 ')[1];
+    const movable = await wheels.evaluateAll(els=>els.map(el=>!!el.querySelector('button')));
+    const initial = await page.locator('[data-coach="lv4-eq"] > div > span').first().innerText();
+    const [,f,d] = initial.match(/^(sin|cos|tan)\((\d+)°\)$/);
+    const options = ['sin','cos','tan'].flatMap(func=>[30,45,60].map(deg=>[func,deg]))
+      .filter(([func,deg])=>(movable[0] || f===func) && (movable[1] || +d===deg)
+        && Math.abs(Math[func](deg*Math.PI/180)-values[value])<1e-8);
+    assert.equal(options.length,free.includes(n) ? 2 : 1);
+    if (free.includes(n) || n===9) assert.deepEqual(movable,[true,true]);
+    const [func,deg] = options[free.includes(n) ? (free.indexOf(n)+Number(web))%2 : 0];
+    if (n>=6 && n<=8) {
+      const [previous,angle] = answers[free[n-6]-1];
+      assert.equal(func,previous==='sin'?'cos':'sin');
+      assert.equal(deg,90-angle);
+    }
+    answers.push([func,deg]);
+    for (const [i,from,to] of [[0,f,func],[1,d+'°',deg+'°']]) {
+      if (from!==to) await wheels.nth(i).locator('button').filter({hasText:to}).tap();
+    }
+    await seal.tap();
+    await feedback.waitFor();
+    await page.getByLabel('已獲 '+Math.floor(n/3)+' 顆星').waitFor();
+    assert.equal(await heading.innerText(),title);
+    assert.equal(await board.locator('circle').count(),3);
+    await page.waitForTimeout(330);
+    const tip = await feedback.boundingBox();
+    const diagram = await board.locator(':scope > svg').boundingBox();
+    assert.ok(diagram.y+diagram.height<=tip.y+1,'第 '+n+' 題回饋遮擋圖形');
+    await board.tap();
+    await feedback.waitFor({state:'detached'});
+  }
+  assert.equal(new Set(answers.map(String)).size,9);
+  await page.getByLabel('本次作答紀錄').getByText('首次答對 9 題').waitFor();
+  await page.setViewportSize({width:568,height:320});
+  console.log('第 04 關九組特殊角、雙解選擇、三次跨階段互補、圖形、星等與結算通過');
+}
+
+async function checkRelations(page) {
+  const board = page.locator('[data-board="main"]');
+  const left = board.locator('[data-coach="lv5-left"] button');
+  const right = board.locator('[data-coach="lv5-right"] button');
+  const heading = page.locator('[data-lesson] > div').first();
+  const panel = page.locator('.lv5-panel');
+  const hint = panel.getByRole('status');
+  const resize = async (width, height) => {
+    await page.setViewportSize({width, height});
+    // HUD 的愛心圖示也會隨橫直向切換大小，待版面穩定後再量測。
+    await page.locator('[data-coach="hud-stars"]').evaluate(async hud => {
+      const animations = hud.getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations !== Infinity);
+      await Promise.allSettled(animations.map(a=>a.finished));
+    });
+  };
+  const fit = async () => {
+    const overflow = await page.locator('[data-board] .overflow-y-auto, [data-board] button, .matched-equation, .lv5-panel, .lv5-preview, .lv5-expression, .lv5-chain')
+      .evaluateAll(items => items.filter(e=>e.scrollWidth>e.clientWidth+1 || e.scrollHeight>e.clientHeight+1).map(e=>e.innerText));
+    assert.deepEqual(overflow, [], '卡片或提示溢出 ' + JSON.stringify(page.viewportSize()) + ' ' + overflow);
+  };
+  for (let phase = 0; phase < 3; phase++) {
+    await left.first().waitFor();
+    const title = await heading.innerText();
+    assert.equal(await left.count(), 3);
+    assert.equal(await right.count(), 6);
+    if (phase === 1) await resize(768,1024);
+    if (phase === 2) await resize(320,568);
+    await fit();
+    for (let i = 0; i < 3; i++) {
+      const expression = await left.first().getAttribute('aria-label');
+      const labels = await right.evaluateAll(cards=>cards.map(c=>c.getAttribute('aria-label')));
+      const answer = matchRelation(expression, labels);
+      const option = label => right.nth(labels.indexOf(label));
+      if (phase === 2 && i === 0) {
+        const [wrong1, wrong2] = labels.filter(label=>label !== answer);
+        const lives = page.locator('[aria-label^="剩餘愛心"]');
+        const count = () => lives.evaluate(el=>Number(el.ariaLabel.split(' ').pop()));
+        const before = await count();
+        await left.first().tap();
+        await option(wrong1).tap();
+        await hint.waitFor();
+        await page.waitForTimeout(650);
+        const guide = page.getByText('知道了 ✓',{exact:true});
+        if (await guide.isVisible()) await guide.tap();
+        assert.equal(await count(), before-1);
+        assert.equal(await hint.locator('.lv5-chain').count(), 0);
+        assert.ok((await hint.innerText()).length > 5);
+        await option(wrong1).tap();
+        assert.ok(await left.first().isDisabled());
+        await option(wrong1).tap();
+        await left.first().tap();
+        assert.ok(await option(wrong1).isDisabled());
+        await option(wrong2).tap();
+        const chain = hint.locator('.lv5-chain');
+        await chain.waitFor();
+        assert.ok((await chain.getAttribute('aria-label')).endsWith(' = ' + answer));
+        await page.waitForTimeout(450);
+        assert.equal(await count(), before-1);
+        await fit();
+        const rect = await hint.boundingBox();
+        assert.ok(rect.y+rect.height <= (await board.boundingBox()).y);
+        await resize(568,320);
+        await fit();
+      }
+      const correct = option(answer);
+      if (i === 1) { await correct.tap(); await left.first().tap(); }
+      else { await left.first().tap(); await correct.tap(); }
+      await board.locator('.matched-equation').nth(i).waitFor();
+      await fit();
+      assert.equal(await heading.innerText(), title);
+      if (i === 2) {
+        await page.getByLabel('已獲 '+(phase+1)+' 顆星').waitFor();
+        assert.ok((await panel.innerText()).includes(answer), '換波前保留完整等式');
+      }
+    }
+  }
+  const results = page.getByLabel('本次作答紀錄');
+  await results.getByText('首次答對 8 題').waitFor();
+  await results.getByText('訂正完成 1 題').waitFor();
+  console.log('第 05 關九題雙向配對、分層提示、錯配鎖定、愛心、排版與結算通過');
+}
+
+async function checkLevel6(page) {
+  const board = page.locator('.lv6-board');
+  const clue = page.locator('[data-coach="lv6-clue"]');
+  const options = page.locator('.lv6-options button');
+  const cards = page.locator('.lv6-pairs button');
+  const heading = page.locator('[data-lesson] > div').first();
+  const coach = page.locator('[data-coach-card]');
+  const edge = role => board.getByRole('button',{name:new RegExp('^'+({opp:'對邊',adj:'鄰邊',hyp:'斜邊'})[role])});
+  const closeGuide = async () => {
+    await coach.getByText('跳過',{exact:true}).tap();
+    await coach.waitFor({state:'hidden'});
+  };
+  const sizes = [[390,844],[320,568],[768,1024],[320,568],[568,320],[1024,768],[320,568],[568,320],[390,844]];
+  const fit = async () => {
+    const overflow = await page.locator('.lv6-lesson,.lv6-board,.lv6-task,.lv6-lesson button,.lv6-pairs,.lv6-options,.lv6-pair-row')
+      .evaluateAll(nodes=>nodes.filter(e=>(!e.matches('.lv6-edge') && (e.scrollHeight>e.clientHeight+2 || e.scrollWidth>e.clientWidth+2)) ||
+        e.getBoundingClientRect().bottom>innerHeight+1).map(e=>e.className+' '+e.innerText));
+    assert.deepEqual(overflow,[],'第 06 關內容超出畫面 '+JSON.stringify(page.viewportSize())+' '+overflow);
+  };
+  for (let n=1;n<=9;n++) {
+    const [width,height] = sizes[n-1];
+    await page.setViewportSize({width,height});
+    await page.waitForTimeout(360);
+    if (n===7) await closeGuide();
+    const title = await heading.innerText();
+    assert.ok(title.includes('第 '+n+' / 9 題'));
+    const func = (await clue.innerText()).match(/sin|cos|tan/)[0];
+    const ratio = n<=6 ? (await clue.locator('button').allTextContents()).join('/') :
+      await clue.getByRole('math').getAttribute('aria-label');
+    const [x,y='1'] = ratio.split('/');
+    const {a,b,z,targets,answers} = solve6(func,x,y);
+    await fit();
+    if (n<=6) {
+      assert.equal(await board.locator('.lv6-edge').count(),3);
+      assert.equal(await options.count(),0);
+      if (n===2) {
+        await clue.locator('button').last().tap();
+        await edge(b).tap();
+        await edge(a).tap();
+      } else {
+        await edge(a).tap();
+        await edge(b).tap();
+      }
+      await options.first().waitFor();
+      if (n===4) await closeGuide();
+      const labels = await options.evaluateAll(nodes=>nodes.map(e=>e.ariaLabel.split(' ')[1]));
+      assert.equal(labels.length,5);
+      const correct = labels.findIndex(v=>Math.abs(value6(v)-z)<1e-8);
+      assert.notEqual(correct,-1);
+      if (n===4) {
+        await options.nth((correct+1)%5).tap();
+        assert.ok(await options.nth((correct+1)%5).isDisabled());
+        await page.locator('.lv6-task [data-hint]').waitFor();
+        await page.getByLabel('剩餘愛心 4').waitFor();
+      }
+      await fit();
+      await options.nth(correct).tap();
+      const slots = page.locator('.lv6-targets button');
+      assert.equal(await slots.count(),4);
+      for (const f of targets) {
+        for (const role of {sin:['opp','hyp'],cos:['adj','hyp'],tan:['opp','adj']}[f]) await edge(role).tap();
+      }
+      assert.equal(await page.locator('.lv6-targets button[data-filled="true"]').count(),4);
+    } else {
+      assert.equal(await board.locator('.lv6-figure,polygon,line').count(),0);
+      const pairs = await cards.evaluateAll(nodes=>nodes.map(e=>e.ariaLabel.split('，').map(t=>t.split(' = ')[1])));
+      assert.equal(pairs.length,4);
+      const correct = pairs.findIndex(p=>p.every((v,i)=>Math.abs(value6(v)-answers[i])<1e-8));
+      assert.notEqual(correct,-1);
+      if (n===7) {
+        const lives = page.locator('[aria-label^="剩餘愛心"]');
+        const previous = Number((await lives.getAttribute('aria-label')).split(' ').pop());
+        for (let offset=1;offset<=2;offset++) {
+          const wrong = cards.nth((correct+offset)%4);
+          await wrong.tap();
+          assert.ok(await wrong.isDisabled());
+          await page.locator('.lv6-footer [data-hint="hint"]').waitFor();
+          await page.waitForTimeout(620);
+          const guide = page.getByText('知道了 ✓',{exact:true});
+          if (await guide.isVisible()) await guide.tap();
+          await page.getByLabel('剩餘愛心 '+(previous-1)).waitFor();
+          await fit();
+        }
+      }
+      await cards.nth(correct).tap();
+    }
+    const done = page.locator('.lv6-success');
+    await done.waitFor();
+    await page.getByLabel('已獲 '+Math.floor(n/3)+' 顆星').waitFor();
+    assert.equal(await heading.innerText(),title);
+    await page.waitForTimeout(300);
+    await fit();
+    await done.tap();
+    await done.waitFor({state:'detached'});
+  }
+  const results = page.getByLabel('本次作答紀錄');
+  await results.getByText('首次答對 7 題').waitFor();
+  await results.getByText('訂正完成 2 題').waitFor();
+  await page.setViewportSize({width:568,height:320});
+  console.log('第 06 關九題觸控、自行標邊、根式第三邊、無圖雙比值、誘答鎖定及結算通過');
+}
+
+async function checkLevel7(page) {
+  const board = page.locator('[data-coach=lv7-canvas]');
+  const result = page.locator('.lv7-result');
+  const lock = page.locator('[data-coach=lv7-lock-btn]');
+  const hint = page.locator('.lv7-note [data-hint]');
+  const lives = () => page.locator('[aria-label^="剩餘愛心"]').evaluate(el=>Number(el.ariaLabel.split(' ').pop()));
+  const zone = key => board.locator('[data-zone="'+key+'"]');
+  const step = delta => page.getByLabel((delta>0?'增加 ':'減少 ')+Math.abs(delta)+' 度',{exact:true}).tap();
+  const sizes = [[390,844],[320,568],[768,1024],[568,320],[390,844],[320,568],[568,320],[320,568],[1024,768]];
+  const log = [];
+  let echoes = 0;
+  const fit = async () => {
+    const overflow = await page.locator('.lv7-lesson,.lv7-controls,.lv7-result,[data-angle-steps],[data-angle-steps] button,[data-coach=lv7-target]')
+      .evaluateAll(nodes=>nodes.filter(e=>e.scrollWidth>e.clientWidth+1 || e.scrollHeight>e.clientHeight+1 ||
+        e.getBoundingClientRect().bottom>innerHeight+1).map(e=>e.innerText));
+    assert.deepEqual(overflow,[],JSON.stringify(page.viewportSize())+' '+overflow);
+  };
+  async function rotate(deg) {
+    const box = await board.locator('svg').boundingBox();
+    const radius = Math.min(box.width,box.height)*212/540;
+    const move = angle => page.mouse.move(box.x+box.width/2+radius*Math.cos(angle*Math.PI/180),
+      box.y+box.height/2-radius*Math.sin(angle*Math.PI/180));
+    await move(0);
+    await page.mouse.down();
+    const steps = Math.ceil(Math.abs(deg)/80);
+    for (let i=1; i<=steps; i++) await move(deg*i/steps);
+    await page.mouse.up();
+  }
+  async function checkError(previous, cost) {
+    await hint.waitFor();
+    if (cost) {
+      await page.waitForTimeout(640);
+      const guide = page.getByText('知道了 ✓',{exact:true});
+      if (await guide.isVisible()) await guide.tap();
+    }
+    assert.equal(await lives(), previous-cost);
+    await fit();
+  }
+  for (let n=1;n<=9;n++) {
+    const [width,height] = sizes[n-1];
+    await page.setViewportSize({width,height});
+    if (n===4 || n===7) await page.locator('[data-coach-card]').getByText('跳過',{exact:true}).tap();
+    await page.waitForTimeout(380);
+    const target = parseInt(await page.locator('[data-lv7-angle]').textContent(),10);
+    log.push(target);
+    const key = region7(target);
+    const wrongAxis = n===6;
+    await fit();
+    if (n>3) {
+      assert.equal(await board.getByRole('button').count(),8);
+      assert.equal(await board.locator('[data-coach=lv7-dial]').count(),0);
+      await zone(wrongAxis ? {xp:'xn',xn:'xp',yp:'yn',yn:'yp'}[key] : key).tap();
+    }
+    const turns = Math.trunc(target/360);
+    const fine = n===1 || n===4 || n===8;
+    const residual = n>6 ? target%360 : target;
+    await rotate(residual - (fine ? 5 : 0));
+    if (n===7) {
+      const prev = await lives();
+      await lock.tap();
+      await checkError(prev,1);
+      assert.match(await hint.innerText(),/圈/);
+    }
+    if (n>6) {
+      for (let i=0;i<Math.abs(turns);i++) await step(Math.sign(turns)*360);
+    }
+    if (fine) {
+      const prev = await lives();
+      await lock.tap();
+      await checkError(prev,0);
+      assert.match(await hint.innerText(),/微調/);
+      await step(5);
+    }
+    await fit();
+    assert.ok((await lock.innerText()).includes(target+'°'),'未轉到 '+target+'°，實際 '+await lock.innerText());
+    const before = await lives();
+    await lock.tap();
+    if (n<=3) {
+      assert.equal(await board.getByRole('button').count(),5);
+      await zone(key).tap();
+    } else if (wrongAxis) {
+      await checkError(before,1);
+      await zone(key).tap();
+      await lock.tap();
+    }
+    await result.waitFor();
+    await page.getByLabel('已獲 '+Math.floor(n/3)+' 顆星').waitFor();
+    await page.waitForTimeout(n===9 ? 950 : 350);
+    await fit();
+    if (await result.locator('[data-echo]').count()) {
+      const shared = log.filter(d=>(d-target)%360===0);
+      assert.equal(shared.length,3);
+      assert.deepEqual(await board.locator('[data-echo-path]').evaluateAll(paths=>paths.map(e=>Number(e.dataset.echoPath))), shared);
+      assert.deepEqual((await result.locator('[data-echo]').innerText()).match(/-?\d+°/g),shared.map(d=>d+'°'));
+      echoes++;
+    }
+    if (n%2) await result.tap();
+    else await board.tap();
+    await result.waitFor({state:'detached'});
+  }
+  assert.equal(echoes,1);
+  const results = page.getByLabel('本次作答紀錄');
+  await results.getByText('首次答對 7 題').waitFor();
+  await results.getByText('訂正完成 2 題').waitFor();
+  await page.setViewportSize({width:568,height:320});
+  console.log('第 07 關九題旋轉、五區轉八區、半軸重選、微調免扣心、整圈、同界角及定格結算通過');
 }
 
 async function checkTouchAndCredits() {
@@ -105,8 +502,10 @@ async function checkTouchAndCredits() {
   await page.getByText('關於與致謝', {exact:true}).click();
   const dialog = page.getByRole('dialog');
   const row = name => dialog.getByText(name, {exact:true}).locator('..');
-  assert.ok((await row('製作與教學設計').innerText()).includes('數學工具素養研推團隊'));
-  assert.ok((await row('特別感謝').innerText()).includes('國教署 高中數學學科中心'));
+  await row('製作與教學設計').getByText('國教署 高中數學學科中心 工具素養研推團隊', {exact:true}).waitFor();
+  await row('製作工具').getByText('VS Code ／ Antigravity ／ Gemini ／ Codex', {exact:true}).waitFor();
+  assert.equal(await row('特別感謝').textContent(),'特別感謝完成這趟幾何旅程的你');
+  assert.ok(await dialog.locator('.credits-sheet').evaluate(el=>el.scrollWidth<=el.clientWidth));
   assert.equal(await dialog.getByText('測試協作', {exact:true}).count(),0);
   await page.setViewportSize({width:568,height:320});
   await dialog.getByText('關閉', {exact:true}).tap();
@@ -121,28 +520,28 @@ async function checkTouchAndCredits() {
     await card.getByText('跳過',{exact:true}).tap();
     await card.waitFor({state:'detached'});
   }
+  await play(3);
+  await checkUnknownSides(page);
+  await play(4);
+  await checkTempleWheels(page);
+  await play(5);
+  await checkRelations(page);
+  await play(6);
+  await checkLevel6(page);
   await play(7);
   await page.getByLabel('增加 5 度').tap();
   await page.locator('[data-coach="lv7-lock-btn"]').filter({hasText:'（5°）'}).waitFor();
   await page.getByLabel('減少 5 度').tap();
   await page.locator('[data-coach="lv7-lock-btn"]').filter({hasText:'（0°）'}).waitFor();
+  await checkLevel7(page);
   await play(8);
-  const stars = page.locator('[data-star]');
-  await stars.first().waitFor();
-  assert.ok(await stars.evaluateAll(items => {
-    const boxes = items.map(el => el.getBoundingClientRect());
-    return boxes.length===6 && boxes.every((r,i) => r.width>=42 && boxes.slice(0,i).every(s =>
-      Math.hypot(r.left-s.left,r.top-s.top) >= r.width));
-  }), '第 8 關星點間距');
+  await playLevel8(page);
   await play(9);
+  await playLevel9(page);
   const center = selector => page.locator(selector).evaluate(el => {
     const r=el.getBoundingClientRect();
     return [r.x+r.width/2,r.y+r.height/2];
   });
-  const target = '[data-coach="lv10-target-dot"]';
-  await page.touchscreen.tap(...await center(target));
-  await page.locator(target).waitFor({state:'detached'});
-  await page.getByLabel('剩餘愛心 3').waitFor();
   await play(11);
   const card = '[data-coach="lv11-card"]';
   const [x,y] = await center(card);
@@ -351,9 +750,27 @@ async function checkSimpleMap() {
   const list = page.getByLabel('關卡清單');
   await list.waitFor();
   assert.equal(await list.getByRole('button', { name: /^Lv\./, disabled: true }).count(), 17);
-  for (const [name, title] of [['銳角聖典', '銳角三角比聖典'], ['廣義角聖典', '廣義角三角比聖典'], ['解三角形聖典', '解三角形聖典']]) {
+  for (const [name, title, tabs] of [
+    ['銳角聖典', '銳角三角比聖典', [3,4,6]],
+    ['廣義角聖典', '廣義角三角比聖典', [4,5]],
+    ['解三角形聖典', '解三角形聖典', [2,3,5]]
+  ]) {
     await list.getByRole('button', { name }).click();
     await page.getByRole('heading', { name: title, exact: true }).waitFor();
+    for (const tab of tabs) {
+      await page.getByRole('button', { name: new RegExp('^'+tab+'\\.') }).click();
+      if (name==='解三角形聖典' && tab===2) await page.getByText('r = 2', {exact:true}).click();
+      if (name==='解三角形聖典' && tab===5) await page.getByText('C = 60°', {exact:true}).click();
+      const roots = page.locator('.math-root');
+      assert.ok(await roots.count(), name+' 分頁 '+tab+' 缺少根式');
+      assert.doesNotMatch(await page.locator('#root').textContent(), /√/, name+' 分頁 '+tab+' 有未排版的根號');
+      const labels = page.locator('svg g[role="math"][aria-label*="√"]');
+      if (name==='銳角聖典' && tab===4) assert.equal(await labels.count(),2);
+      if (tab===5) assert.equal(await labels.count(),1);
+      if (name==='解三角形聖典' && tab===2) {
+        assert.equal(await roots.first().evaluate(el=>el.parentElement.textContent),'3','√3 前不應有多餘的 1');
+      }
+    }
     await page.getByRole('button', { name: '✕', exact: true }).click();
   }
   await list.getByRole('button', { name: /^Lv\.1 / }).click();
@@ -435,9 +852,11 @@ async function checkFinale(full = false) {
     const claim = page.getByRole('button', { name: /領取聖域通關證書/ });
     await claim.waitFor({ timeout: 150000 });
     const credits = page.locator('[data-finale-credits]');
-    await credits.getByText('數學工具素養研推團隊', { exact: true }).waitFor({timeout:32000});
+    await credits.getByText('國教署 高中數學學科中心 工具素養研推團隊', { exact: true }).waitFor({timeout:32000});
+    await credits.getByText('製作與教學設計', { exact: true }).waitFor();
     await page.mouse.click(200, 250);
-    await credits.getByText('國教署 高中數學學科中心', { exact: true }).waitFor({timeout:32000});
+    await credits.getByText('特別感謝', { exact: true }).waitFor({timeout:32000});
+    assert.ok((await credits.innerText()).includes('完成這趟幾何旅程的你'));
     await claim.click();
   } else {
     await page.getByRole('button', { name: /略過/ }).click();

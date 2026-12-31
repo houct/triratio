@@ -5,7 +5,7 @@ const LEVELS = [
   { id: 3, title: "未知邊獵人", subtitle: "畢氏定理與比值", island: "迷霧洞窟", sea: 1, icon: "🔍", color: "from-indigo-400 to-blue-600", borderColor: "border-indigo-800" },
   { id: 4, title: "黃金神殿", subtitle: "30°, 45°, 60°特殊角", island: "太陽金字塔", sea: 1, icon: "☀️", color: "from-amber-400 to-yellow-600", borderColor: "border-yellow-800" },
   { id: 5, title: "三大關係試煉", subtitle: "餘角・平方・商數等式速配", island: "晨曦沙灘", sea: 1, icon: "🌅", color: "from-sky-400 to-blue-600", borderColor: "border-blue-800" },
-  { id: 6, title: "知一求一聖殿", subtitle: "畢氏三元數三角比推導", island: "凱旋高台", sea: 1, icon: "📐", color: "from-emerald-500 to-teal-700", borderColor: "border-teal-900" },
+  { id: 6, title: "知一求二聖殿", subtitle: "整數與根式三角比推導", island: "凱旋高台", sea: 1, icon: "📐", color: "from-emerald-500 to-teal-700", borderColor: "border-teal-900" },
   { id: 7, title: "廣義角舵手：象限航行", subtitle: "5° 旋鈕定向 × 象限與軸上角判別", island: "旋風群礁", sea: 2, icon: "🧭", color: "from-sky-400 to-indigo-600", borderColor: "border-indigo-800" },
   { id: 8, title: "同界角星爆", subtitle: "同界角星座一筆連", island: "星雲高台", sea: 2, icon: "🫧", color: "from-fuchsia-500 to-indigo-700", borderColor: "border-indigo-900" },
   { id: 9, title: "坐標網格建築師", subtitle: "(x, y, r) 拖曳建構廣義角", island: "星象群礁", sea: 2, icon: "🎯", color: "from-cyan-400 to-blue-600", borderColor: "border-blue-800" },

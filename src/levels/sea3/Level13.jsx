@@ -10,7 +10,7 @@ import { FracText } from '../../components/MathText.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
 import { LV13_QUAD_LAYOUT, LV13_QUAD_ROMAN, LV13_QUAD_SIGN_HINT, generateLevel13Question, canUnlock, reviewZone } from './Level13Questions.js';
 
 const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdateStars, onCompleteLevel, onBackToMap }) => {
@@ -129,8 +129,6 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
       keypadTimerRef.current = null;
     }, 920);
   };
-
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || !keypadReady || bombStage === 'unlocking' || bombStage === 'defused'));
 
   const startGame = () => {
     pendingNextRef.current = null;
@@ -938,7 +936,6 @@ const Level13 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={13} practiceSec={practiceSec}
           score={finalScore}
           baseScore={baseScore}
           earnedStars={earnedStars}

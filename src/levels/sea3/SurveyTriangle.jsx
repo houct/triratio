@@ -44,7 +44,10 @@ export function SurveyTriangle({question:q, solvedAns}) {
       {label(bx+31,by-9,q.pb+'m','#99f6e4')}
     </>}
     {angle(c,b,sine?q.angC:q.deg,gold)}
-    {label((a[0]+b[0])/2,a[1]+27,sine?q.ab+'m':solvedAns?'BC = '+solvedAns+'m':'BC = ?',solvedAns&&!sine?green:gold)}
+    {!sine && solvedAns
+      ? <SvgSqrtLabel x={(a[0]+b[0])/2} y={a[1]+27} anchor="middle" baseline="middle"
+          fill={green} stroke="#0e1a33" text={'BC = '+solvedAns+'m'} fontSize={15} />
+      : label((a[0]+b[0])/2,a[1]+27,sine?q.ab+'m':'BC = ?',gold)}
     {q.pts.map(([x,y],i) => (
       <g key={i}>
         <circle cx={x} cy={y} r="11.5" fill={i===2?'#b45309':'#047857'} stroke="white" strokeWidth="2" />

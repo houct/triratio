@@ -1,178 +1,83 @@
 import { coordinateRatio } from '../../data/ratios.js';
-import { shuffle, shuffleInPlace } from '../../utils/shuffle.js';
+import { shuffle } from '../../utils/shuffle.js';
 
-// ==================== 第 9 關隨機題目生成器：坐標網格建築師 ====================
-const generateLevel9Question = (phase, bagState = null, allowAxisPoint = false) => {
-  // P1 最後一題有機會出現軸上點（不涉及象限角角度，純從 (x, y, r) 定義感受 0 與 ±1）
-  if (allowAxisPoint && Math.random() < 0.65) {
-    const axisPool = [
-      { xVal: 3, yVal: 0, rVal: '3', rNum: 3, r2: 9, funcs: ['sin', 'cos', 'tan'] },
-      { xVal: -4, yVal: 0, rVal: '4', rNum: 4, r2: 16, funcs: ['sin', 'cos', 'tan'] },
-      { xVal: 0, yVal: 3, rVal: '3', rNum: 3, r2: 9, funcs: ['sin', 'cos'] },
-      { xVal: 0, yVal: -4, rVal: '4', rNum: 4, r2: 16, funcs: ['sin', 'cos'] }
-    ];
-    const ap = axisPool[Math.floor(Math.random() * axisPool.length)];
-    const targetFunc = ap.funcs[Math.floor(Math.random() * ap.funcs.length)];
-    const k = Math.max(Math.abs(ap.xVal), Math.abs(ap.yVal));
-    const rOptions = [{ label: ap.rVal, isCorrect: true }];
-    const used = new Set([ap.rVal]);
-    for (const d of ['0', String(ap.r2), `√${k}`, String(k + 1), String(k * 2)]) {
-      if (rOptions.length >= 4) break;
-      if (!used.has(d)) { used.add(d); rOptions.push({ label: d, isCorrect: false }); }
-    }
-    shuffleInPlace(rOptions);
-    const axisFuncs = ap.funcs.length <= 2
-      ? [...ap.funcs]
-      : (() => {
-          const other = ap.funcs.filter(f => f !== targetFunc);
-          const second = other[Math.floor(Math.random() * other.length)];
-          return ['sin', 'cos', 'tan'].filter(f => f === targetFunc || f === second);
-        })();
-    const targetSpecs = axisFuncs.map(coordinateRatio);
-    return {
-      phase, quad: 0, isAxis: true,
-      xVal: ap.xVal, yVal: ap.yVal, rVal: ap.rVal, rNum: ap.rNum, r2: ap.r2,
-      key: `axis,${ap.xVal},${ap.yVal},${axisFuncs.join('_')},${Date.now()}`,
-      targetFunc: targetSpecs[0].func,
-      correctNumeratorKey: targetSpecs[0].numKey,
-      correctDenominatorKey: targetSpecs[0].denKey,
-      targetSpecs,
-      rOptions,
-      conceptTip: targetSpecs[0].tip
-    };
-  }
+export const level9Thresholds = [3, 6, 9];
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const integerLegs = [[1,2], [1,3], [2,2], [3,3], [2,3], [2,5], [3,5], [4,5]];
+const axes = [[3,0], [-4,0], [0,3], [0,-4]];
+const signs = [[1,1], [-1,1], [-1,-1], [1,-1]];
 
-  // 涵蓋 45° 對稱與經典小根式（配合 -4..4 52px 動態縮放保持寬敞）
-  const triples = [
-    { x: 1, y: 2, r2: 5, rLabel: '√5', rNum: Math.sqrt(5), group: '1-2' },
-    { x: 2, y: 1, r2: 5, rLabel: '√5', rNum: Math.sqrt(5), group: '1-2' },
-    { x: 1, y: 3, r2: 10, rLabel: '√10', rNum: Math.sqrt(10), group: '1-3' },
-    { x: 3, y: 1, r2: 10, rLabel: '√10', rNum: Math.sqrt(10), group: '1-3' },
-    { x: 2, y: 2, r2: 8, rLabel: '2√2', rNum: Math.SQRT2 * 2, group: '2-2' },
-    { x: 3, y: 3, r2: 18, rLabel: '3√2', rNum: Math.SQRT2 * 3, group: '3-3' },
-    { x: 3, y: 4, r2: 25, rLabel: '5', rNum: 5, group: '3-4' },
-    { x: 4, y: 3, r2: 25, rLabel: '5', rNum: 5, group: '3-4' },
-    { x: 2, y: 3, r2: 13, rLabel: '√13', rNum: Math.sqrt(13), group: '2-3' },
-    { x: 3, y: 2, r2: 13, rLabel: '√13', rNum: Math.sqrt(13), group: '2-3' },
-    { x: 2, y: 5, r2: 29, rLabel: '√29', rNum: Math.sqrt(29), group: '2-5' },
-    { x: 5, y: 2, r2: 29, rLabel: '√29', rNum: Math.sqrt(29), group: '2-5' },
-    { x: 3, y: 5, r2: 34, rLabel: '√34', rNum: Math.sqrt(34), group: '3-5' },
-    { x: 5, y: 3, r2: 34, rLabel: '√34', rNum: Math.sqrt(34), group: '3-5' },
-    { x: 4, y: 5, r2: 41, rLabel: '√41', rNum: Math.sqrt(41), group: '4-5' },
-    { x: 5, y: 4, r2: 41, rLabel: '√41', rNum: Math.sqrt(41), group: '4-5' }
-  ];
-  const groups = ['1-2', '1-3', '2-2', '3-3', '3-4', '2-3', '2-5', '3-5', '4-5'];
-  const funcList = ['sin', 'cos', 'tan'];
+// 先洗牌再避開上一題的函數及 x=0 的 tan。有效排列始終至少有兩種。
+function functionsAfter(last, vertical = false) {
+  const names = ['sin','cos','tan'];
+  const first = pick(names.filter(f => f !== last));
+  const rest = shuffle(names.filter(f => f !== first));
+  if (vertical && rest[1] === 'tan') rest.reverse();
+  return [first, ...rest];
+}
 
-  let chosenGroup;
-  if (bagState) {
-    if (!bagState.groupBag || bagState.groupBag.length === 0) {
-      bagState.groupBag = shuffle(groups);
-      if (bagState.lastGroup && bagState.groupBag[0] === bagState.lastGroup && bagState.groupBag.length > 1) {
-        const swapIdx = 1 + Math.floor(Math.random() * (bagState.groupBag.length - 1));
-        [bagState.groupBag[0], bagState.groupBag[swapIdx]] = [bagState.groupBag[swapIdx], bagState.groupBag[0]];
-      }
-    }
-    chosenGroup = bagState.groupBag.shift();
-    bagState.lastGroup = chosenGroup;
+// 題庫以 x²、y² 生成。開根後的數值只供繪圖，提示和比值使用精確的根式。
+function root(square) {
+  if (!square) return '0';
+  let k = Math.floor(Math.sqrt(square));
+  while (square % (k*k)) k--;
+  const rad = square / (k*k);
+  return rad === 1 ? String(k) : (k === 1 ? '' : String(k)) + '√' + rad;
+}
+
+function radiusOptions(x2, y2, phase) {
+  if (phase === 0) return [];
+  const sum = x2+y2;
+  const answer = root(sum);
+  const diff = root(Math.abs(x2-y2));
+  let distractors;
+  if (phase === 2) {
+    // 保留多個整數選項，另放入漏開根號或誤用平方差的答案。
+    distractors = [...shuffle(['2','3','4','5'].filter(v=>v!==answer)).slice(0,2),
+      ...shuffle([String(sum),diff]), '1'];
+  } else if (!x2 || !y2) {
+    distractors = ['0', String(sum), root(Math.sqrt(sum))];
   } else {
-    chosenGroup = groups[Math.floor(Math.random() * groups.length)];
+    const total = Math.sqrt(x2) + Math.sqrt(y2);
+    distractors = [diff, String(sum), String(total), root(total)];
   }
+  return shuffle([...new Set([answer, ...distractors])].slice(0,4));
+}
 
-  const groupCandidates = triples.filter(t => t.group === chosenGroup);
-  // 第一次定位後沿 y 軸鏡射，保持 y 與 r 不變。
-  const base = phase === 0 && bagState?.mirrorBase
-    ? bagState.mirrorBase : groupCandidates[Math.floor(Math.random() * groupCandidates.length)];
-  if (phase === 0 && bagState) bagState.mirrorBase = base;
-
-  let targetFunc;
-  if (bagState) {
-    if (!bagState.funcBag || bagState.funcBag.length === 0) {
-      bagState.funcBag = shuffle(funcList);
-      if (bagState.lastFunc && bagState.funcBag[0] === bagState.lastFunc && bagState.funcBag.length > 1) {
-        const swapIdx = 1 + Math.floor(Math.random() * (bagState.funcBag.length - 1));
-        [bagState.funcBag[0], bagState.funcBag[swapIdx]] = [bagState.funcBag[swapIdx], bagState.funcBag[0]];
-      }
-    }
-    targetFunc = bagState.funcBag.shift();
-    bagState.lastFunc = targetFunc;
-  } else {
-    targetFunc = funcList[Math.floor(Math.random() * funcList.length)];
-  }
-
-  let q;
-  if (bagState) {
-    if (phase === 0) {
-      if (!bagState.p0QuadBag || bagState.p0QuadBag.length === 0) {
-        bagState.p0QuadBag = shuffleInPlace([1, 2]);
-      }
-      q = bagState.p0QuadBag.shift();
-    } else {
-      if (!bagState.quadBag || bagState.quadBag.length === 0) {
-        bagState.quadBag = shuffleInPlace([1, 2, 3, 4]);
-        if (bagState.lastQuad && bagState.quadBag[0] === bagState.lastQuad && bagState.quadBag.length > 1) {
-          const swapIdx = 1 + Math.floor(Math.random() * (bagState.quadBag.length - 1));
-          [bagState.quadBag[0], bagState.quadBag[swapIdx]] = [bagState.quadBag[swapIdx], bagState.quadBag[0]];
-        }
-      }
-      q = bagState.quadBag.shift();
-    }
-    bagState.lastQuad = q;
-  } else {
-    q = phase === 0 ? (Math.random() > 0.5 ? 1 : 2) : (Math.floor(Math.random() * 4) + 1);
-  }
-
-  const signX = (q === 2 || q === 3) ? -1 : 1;
-  const signY = (q === 3 || q === 4) ? -1 : 1;
-  const xVal = base.x * signX;
-  const yVal = base.y * signY;
-  const key = `${xVal},${yVal},${targetFunc},${Date.now()}`;
-
-  const rLabel = base.rLabel;
-  const rNum = base.rNum;
-  const r2 = base.r2;
-
-  // Phase 1/2 針對性迷思誘答（3-4-5 陷阱、45° 誤認、加減號記反、忘記開根號、直接相加）
-  const ax = Math.abs(xVal), ay = Math.abs(yVal);
-  const diff2 = Math.abs(ax * ax - ay * ay);
-  const diffSqrtInt = Math.round(Math.sqrt(diff2));
-  const diffLabel = diff2 === 0 ? '√2' : (diffSqrtInt * diffSqrtInt === diff2 ? String(diffSqrtInt) : `√${diff2}`);
-  const targetedDistractors = [];
-  if ((ax === 3 && ay === 5) || (ax === 5 && ay === 3)) targetedDistractors.push('4');
-  if ((ax === 4 && ay === 5) || (ax === 5 && ay === 4)) targetedDistractors.push('3');
-  if (ax === ay) targetedDistractors.push(String(ax), String(r2), String(ax + ay), '√2');
-  else {
-    const sumSqrtInt = Math.round(Math.sqrt(ax + ay));
-    targetedDistractors.push(diffLabel, String(r2), String(ax + ay));
-    if (sumSqrtInt * sumSqrtInt !== ax + ay) targetedDistractors.push(`√${ax + ay}`);
-  }
-  const fallbackPool = ['5', '√5', '√10', '√13', '2√2', '3√2', '√29', '√34', '√41', '7', '13', '25'];
-
-  const rOptions = [{ label: rLabel, isCorrect: true }];
-  const usedLabels = new Set([rLabel]);
-  for (const lbl of [...targetedDistractors, ...fallbackPool]) {
-    if (rOptions.length >= 4) break;
-    if (!usedLabels.has(lbl)) {
-      usedLabels.add(lbl);
-      rOptions.push({ label: lbl, isCorrect: false });
-    }
-  }
-  shuffleInPlace(rOptions);
-
-  const otherFuncs = ['sin', 'cos', 'tan'].filter(f => f !== targetFunc);
-  const secondFunc = otherFuncs[Math.floor(Math.random() * otherFuncs.length)];
-  const chosenTwo = ['sin', 'cos', 'tan'].filter(f => f === targetFunc || f === secondFunc);
-  const targetSpecs = chosenTwo.map(coordinateRatio);
-
+function question(number, func, x2, y2, [sx,sy]) {
+  const phase = Math.floor((number-1)/3);
+  const quad = !x2 || !y2 ? 0 : signs.findIndex(([a,b]) => a===sx && b===sy) + 1;
   return {
-    phase, quad: q, xVal, yVal, rVal: rLabel, rNum, r2, key,
-    targetFunc: targetSpecs[0].func,
-    correctNumeratorKey: targetSpecs[0].numKey,
-    correctDenominatorKey: targetSpecs[0].denKey,
-    targetSpecs,
-    rOptions,
-    conceptTip: targetSpecs[0].tip
+    number, phase, quad, spec:coordinateRatio(func), x2, y2,
+    xNum:sx*Math.sqrt(x2), yNum:sy*Math.sqrt(y2), rNum:Math.sqrt(x2+y2),
+    xVal:(sx<0 ? '-' : '') + root(x2), yVal:(sy<0 ? '-' : '') + root(y2),
+    rVal:root(x2+y2), rOptions:radiusOptions(x2,y2,phase)
   };
-};
+}
 
-export { generateLevel9Question };
+export function buildLevel9Deck() {
+  const [a,b] = shuffle([3,4]);
+  const first = functionsAfter();
+  const deck = signs.slice(0,3).map((s,i) => question(i+1,first[i],a*a,b*b,s));
+
+  // 第四題補齊第四象限，交換兩股。第五題選根式動徑，第六題辨識半軸。
+  const [x,y] = pick(axes);
+  const middle = functionsAfter(first[2],x===0);
+  const [u,v] = shuffle(pick(integerLegs));
+  const quadrants = shuffle(signs.slice(0,3));
+  deck.push(
+    question(4,middle[0],b*b,a*a,signs[3]),
+    question(5,middle[1],u*u,v*v,quadrants[0]),
+    question(6,middle[2],x*x,y*y,[Math.sign(x),Math.sign(y)])
+  );
+
+  // 根式坐標的十組有序大小。r=2、3、4 各一題，r=4 避開 r=2 的同比例放大。
+  const small = pick([[1,3],[3,1],[2,2]]);
+  const large = pick([[4,12],[12,4],[8,8]].filter(([x2]) => x2!==4*small[0]));
+  const roots = shuffle([small, pick([[4,5],[5,4],[3,6],[6,3]]), large]);
+  if (roots[0][0]+roots[0][1] === x*x+y*y) roots.push(roots.shift());
+  const last = functionsAfter(middle[2]);
+  const finalSigns = shuffle([quadrants[1],quadrants[2],pick([quadrants[0],signs[3]])]);
+  roots.forEach(([x2,y2],i) => deck.push(question(i+7,last[i],x2,y2,finalSigns[i])));
+  return deck;
+}

@@ -8,7 +8,7 @@ import { SvgSqrtLabel } from '../../components/SvgSqrtLabel.jsx';
 import { audio } from '../../core/AudioEngine.js';
 import { GameModeContext } from '../../core/GameContext.js';
 import { useStagedLevelGuide } from '../../core/useLevelGuide.js';
-import { useLivesLevelSession, usePracticeTime } from '../../core/useLivesLevelSession.js';
+import { useLivesLevelSession } from '../../core/useLivesLevelSession.js';
 import { generateLevel14Question } from './Level14Questions.js';
 import { Lv14MiniDrumWheel, Lv14SideThumbwheel, Lv14ThrottleLever } from './Level14Controls.jsx';
 import { Lv14MiniStarship, Lv14MiniQuadDrone, Lv14EnemyBattleship, Lv14PolarTurret } from './Level14Vehicles.jsx';
@@ -163,8 +163,6 @@ const Level14 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
     setFeedbackAnim('');
     pendingNextRef.current = null;
   };
-
-  const practiceSec = usePracticeTime(gameState, Boolean(guideMode || lives <= 0 || flightState !== 'idle' || solved));
 
   const startGame = () => {
     clearAllAnims();
@@ -931,7 +929,6 @@ const Level14 = ({ currentStars, hasSeenGuide = false, onMarkGuideSeen, onUpdate
 
       {gameState === 'ended' && (
         <LevelResultScreen
-          levelId={14} practiceSec={practiceSec}
           score={finalScore} baseScore={baseScore} earnedStars={earnedStars}
           correctCount={correctCount} correctedCount={correctedCount} wrongCount={wrongCount} lives={lives}
           progress={progress} targetTotal={starsThreshold[2]} elapsedSec={elapsedSec}
